@@ -35,10 +35,9 @@ export default function Login() {
     setErrors((er) => ({ ...er, [e.target.name]: undefined }));
   };
 
-  const handleSubmit = async (e) => {
+ const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
-
     const parsed = loginFormSchema.safeParse(form);
     if (!parsed.success) {
       const fe = {};
@@ -48,12 +47,18 @@ export default function Login() {
       setErrors(fe);
       return;
     }
-
     setLoading(true);
     try {
       const user = await login(parsed.data.email, parsed.data.password);
       toast.success(`Welcome back, ${user.name}`);
-      navigate(user.role === "librarian" ? "/librarian" : "/purchaser", { replace: true });
+      // ── Fixed 3-Way Dynamic Role Redirection ──
+      const targetPath =
+        user.role === "librarian"
+          ? "/librarian"
+          : user.role === "editor"
+          ? "/editor"
+          : "/purchaser";
+      navigate(targetPath, { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, "Login failed"));
     } finally {

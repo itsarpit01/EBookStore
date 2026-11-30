@@ -4,7 +4,6 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage, getFieldErrors } from "../utils/errors";
 import { registerFormSchema } from "../schemas/authSchema";
-import { API_URL } from "../api/axios";
 import AuthLayout from "../components/AuthLayout";
 import PasswordInput from "../components/PasswordInput";
 
@@ -12,7 +11,13 @@ export default function Register() {
   const { register } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
-  const [form, setForm] = useState({ name: "", email: "", password: "", confirmPassword: "" });
+  const [form, setForm] = useState({
+    name: "",
+    email: "",
+    role: "purchaser", // Default Reader
+    password: "",
+    confirmPassword: "",
+  });
   const [errors, setErrors] = useState({});
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -20,6 +25,10 @@ export default function Register() {
   const handleChange = (e) => {
     setForm({ ...form, [e.target.name]: e.target.value });
     setErrors((er) => ({ ...er, [e.target.name]: undefined }));
+  };
+
+  const handleRoleSelect = (selectedRole) => {
+    setForm((f) => ({ ...f, role: selectedRole }));
   };
 
   const handleSubmit = async (e) => {
@@ -38,8 +47,8 @@ export default function Register() {
 
     setLoading(true);
     try {
-      await register(parsed.data.name, parsed.data.email, parsed.data.password);
-      toast.success("Account created. Please login.");
+      await register(parsed.data.name, parsed.data.email, parsed.data.password, form.role);
+      toast.success("Account created successfully! Please sign in.");
       navigate("/login", { replace: true });
     } catch (err) {
       const fe = getFieldErrors(err);
@@ -53,36 +62,112 @@ export default function Register() {
   return (
     <AuthLayout>
       <form onSubmit={handleSubmit} noValidate>
-        <h2>Create account</h2>
-        <p className="sub">Join the library in under a minute.</p>
+        <h2 style={{ fontSize: "1.75rem", fontWeight: 800, marginBottom: 4, color: "var(--text)" }}>
+          Create account
+        </h2>
+        <p className="sub" style={{ color: "var(--muted)", marginBottom: 20 }}>
+          Join ReadHub digital bookstore in under a minute.
+        </p>
 
         {error && <div className="alert-error">{error}</div>}
 
+        {/* ── High-Contrast Role Selector: Reader vs Author / Editor ── */}
+        <div style={{ marginBottom: 20 }}>
+          <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 8 }}>
+            I want to join as:
+          </label>
+          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+            {/* Reader Card */}
+            <button
+              type="button"
+              onClick={() => handleRoleSelect("purchaser")}
+              style={{
+                padding: "12px 14px",
+                borderRadius: 12,
+                border: form.role === "purchaser" ? "2px solid #C8FF3D" : "1px solid var(--border)",
+                background: form.role === "purchaser" ? "rgba(200, 255, 61, 0.12)" : "var(--soft-2)",
+                color: form.role === "purchaser" ? "var(--text)" : "var(--muted)",
+                fontWeight: 700,
+                fontSize: "13px",
+                cursor: "pointer",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 4,
+                transition: "all 0.15s ease",
+                boxShadow: form.role === "purchaser" ? "0 0 14px rgba(200, 255, 61, 0.25)" : "none",
+              }}
+            >
+              <span style={{ fontSize: "20px" }}>📖</span>
+              <span style={{ fontWeight: 800, color: form.role === "purchaser" ? "var(--text)" : "inherit" }}>
+                Reader
+              </span>
+              <span style={{ fontSize: "11px", fontWeight: 500, opacity: 0.8 }}>Read & Rent Books</span>
+            </button>
+
+            {/* Author / Editor Card */}
+            <button
+              type="button"
+              onClick={() => handleRoleSelect("editor")}
+              style={{
+                padding: "12px 14px",
+                borderRadius: 12,
+                border: form.role === "editor" ? "2px solid #C8FF3D" : "1px solid var(--border)",
+                background: form.role === "editor" ? "rgba(200, 255, 61, 0.12)" : "var(--soft-2)",
+                color: form.role === "editor" ? "var(--text)" : "var(--muted)",
+                fontWeight: 700,
+                fontSize: "13px",
+                cursor: "pointer",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 4,
+                transition: "all 0.15s ease",
+                boxShadow: form.role === "editor" ? "0 0 14px rgba(200, 255, 61, 0.25)" : "none",
+              }}
+            >
+              <span style={{ fontSize: "20px" }}>✍️</span>
+              <span style={{ fontWeight: 800, color: form.role === "editor" ? "var(--text)" : "inherit" }}>
+                Author / Editor
+              </span>
+              <span style={{ fontSize: "11px", fontWeight: 500, opacity: 0.8 }}>Write & Publish</span>
+            </button>
+          </div>
+        </div>
+
+        {/* ── Full Name Field ── */}
         <div className="field">
-          <label htmlFor="name">Name</label>
+          <label htmlFor="name">Full name</label>
           <input
             id="name"
             name="name"
-            placeholder="Your full name"
+            type="text"
+            placeholder="e.g. Jane Doe"
             value={form.name}
             onChange={handleChange}
+            autoComplete="name"
+            required
           />
           {errors.name && <span className="error-text">{errors.name}</span>}
         </div>
 
+        {/* ── Email Field ── */}
         <div className="field">
-          <label htmlFor="email">Email</label>
+          <label htmlFor="email">Email address</label>
           <input
             id="email"
             name="email"
             type="email"
-            placeholder="you@example.com"
+            placeholder="jane@example.com"
             value={form.email}
             onChange={handleChange}
+            autoComplete="email"
+            required
           />
           {errors.email && <span className="error-text">{errors.email}</span>}
         </div>
 
+        {/* ── Password Field (Fixed Label & Container) ── */}
         <div className="field">
           <label htmlFor="password">Password</label>
           <PasswordInput
@@ -91,68 +176,45 @@ export default function Register() {
             placeholder="Create a strong password"
             value={form.password}
             onChange={handleChange}
+            autoComplete="new-password"
+            required
           />
-          {errors.password ? (
-            <span className="error-text">{errors.password}</span>
-          ) : (
-            <span className="hint">
-              Min 8 characters with capital, small letter, number and special character.
-            </span>
-          )}
+          <span className="hint">At least 8 chars with uppercase, lowercase, number & symbol</span>
+          {errors.password && <span className="error-text">{errors.password}</span>}
         </div>
 
+        {/* ── Confirm Password Field (Fixed Label & Container) ── */}
         <div className="field">
           <label htmlFor="confirmPassword">Confirm password</label>
           <PasswordInput
             id="confirmPassword"
             name="confirmPassword"
-            placeholder="Type your password again"
+            placeholder="Re-enter your password"
             value={form.confirmPassword}
             onChange={handleChange}
+            autoComplete="new-password"
+            required
           />
-          {errors.confirmPassword && (
-            <span className="error-text">{errors.confirmPassword}</span>
-          )}
+          {errors.confirmPassword && <span className="error-text">{errors.confirmPassword}</span>}
         </div>
 
-        <button className="btn btn-block" type="submit" disabled={loading}>
-          {loading ? "Creating account..." : "Create account"}
+        {/* ── Submit Button ── */}
+               {/* ── Submit Button ── */}
+        <button
+          type="submit"
+          className="btn btn-neon btn-block"
+          disabled={loading}
+          style={{ marginTop: 10, padding: "12px" }}
+        >
+          {loading
+            ? "Creating account..."
+            : form.role === "editor"
+            ? "Create Author Account"
+            : "Create Reader Account"}
         </button>
 
-        <div style={{ display: "flex", alignItems: "center", margin: "18px 0", gap: 10 }}>
-          <div style={{ flex: 1, height: 1, background: "var(--border, #e5e7eb)" }} />
-          <span style={{ fontSize: "0.78rem", color: "var(--text-secondary, #6b7280)", fontWeight: 600 }}>OR</span>
-          <div style={{ flex: 1, height: 1, background: "var(--border, #e5e7eb)" }} />
-        </div>
-
-        <a
-  href={`${API_URL}/auth/google`}
-  className="btn btn-block"
-  style={{
-    display: "flex",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 10,
-    background: "#ffffff",
-    color: "#374151",
-    border: "1px solid #d1d5db",
-    textDecoration: "none",
-    fontWeight: 600,
-    fontSize: "0.92rem",
-    boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
-  }}
->
-          <svg width="18" height="18" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" />
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" />
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z" />
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z" />
-          </svg>
-          Continue with Google
-        </a>
-
-        <p className="switch">
-          Already have an account? <Link to="/login">Login</Link>
+        <p className="foot" style={{ textAlign: "center", marginTop: 16, fontSize: "14px", color: "var(--muted)" }}>
+          Already have an account? <Link to="/login" style={{ color: "#C8FF3D", fontWeight: 700 }}>Sign in</Link>
         </p>
       </form>
     </AuthLayout>

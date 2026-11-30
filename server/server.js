@@ -34,7 +34,9 @@ app.use(
 
 
 // Deploy-ready CORS: localhost aur live client domain dono allow karega
+// Deploy-ready CORS: localhost (5174, 5173) aur live client domain allow karega
 const allowedOrigins = [
+  "http://localhost:5174",
   "http://localhost:5173",
   process.env.CLIENT_URL,
 ].filter(Boolean);

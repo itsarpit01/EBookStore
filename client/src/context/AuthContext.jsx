@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import api from "../api/axios";
 
 const AuthContext = createContext(null);
-const VALID_ROLES = ["librarian", "purchaser"];
+const VALID_ROLES = ["librarian", "purchaser","editor"];
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -24,10 +24,11 @@ export function AuthProvider({ children }) {
   };
 
   // role nahi bhejte: backend hamesha purchaser banata hai
-  const register = async (name, email, password) => {
-    const { data } = await api.post("/auth/register", { name, email, password });
+  const register = async (name, email, password, role = "purchaser") => {
+    const { data } = await api.post("/auth/register", { name, email, password, role });
     return data;
   };
+  
 
   // Profile page naam/photo badalne ke baad topbar update karne ke liye
   const updateUser = useCallback((changes) => {

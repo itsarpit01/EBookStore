@@ -1,5 +1,12 @@
 import mongoose from "mongoose";
 
+const chapterSchema = new mongoose.Schema({
+  chapterNumber: { type: Number, required: true, default: 1 },
+  title: { type: String, required: true, default: "Chapter 1", trim: true },
+  content: { type: String, default: "" }, // Quill rich-text formatted HTML
+  pagesCount: { type: Number, default: 1 },
+});
+
 const bookSchema = new mongoose.Schema(
   {
     title: { type: String, required: true, trim: true },
@@ -7,9 +14,37 @@ const bookSchema = new mongoose.Schema(
     isbn: { type: String, required: true, unique: true, trim: true },
     category: { type: String, trim: true },
     price: { type: Number, required: true, min: 0 },
-    totalCopies: { type: Number, required: true, min: 1, default: 1 },
+    totalCopies: { type: Number, required: true, min: 1, default: 9999 },
     availableCopies: { type: Number, min: 0 },
     coverImage: { type: String, default: "" },
+
+    // ── Author Studio & Editorial Workflow ──
+    createdBy: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: "User",
+      default: null,
+    },
+    status: {
+      type: String,
+      enum: ["draft", "submitted", "published", "rejected"],
+      default: "published", // Librarian direct books are published
+    },
+    rejectionFeedback: { type: String, default: "", trim: true },
+    submittedAt: { type: Date, default: null },
+    publishedAt: { type: Date, default: null },
+
+    // ── Manuscript Content (Chapters & Pages) ──
+    chapters: [chapterSchema],
+
+    // ── Reader Engagement Analytics (Day, Week, Month) ──
+    readerLogs: [
+      {
+        reader: { type: mongoose.Schema.Types.ObjectId, ref: "User" },
+        date: { type: Date, default: Date.now },
+        pagesRead: { type: Number, default: 1 },
+        durationMinutes: { type: Number, default: 5 },
+      },
+    ],
 
     // ── Discontinuation Feature Fields ──
     isDiscontinued: { type: Boolean, default: false },
@@ -24,7 +59,6 @@ const bookSchema = new mongoose.Schema(
         return Math.max(1, Math.round((this.price || 100) / 10));
       },
     },
-    // Dynamic Rental & Lifetime Rates (Defaults calculated from book price)
     rentalPlans: {
       day: {
         inr: { type: Number, default: 20 },
@@ -57,9 +91,5 @@ const bookSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
-
-bookSchema.index({ category: 1 });
-bookSchema.index({ createdAt: -1 });
-bookSchema.index({ isDiscontinued: 1 });
 
 export default mongoose.model("Book", bookSchema);

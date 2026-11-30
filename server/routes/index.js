@@ -9,13 +9,13 @@ import dashboardRoutes from "./dashboardRoutes.js";
 import paymentRoutes from "./paymentRoutes.js";
 import ticketRoutes from "./ticketRoutes.js";
 import notificationRoutes from "./notificationRoutes.js";
+import editorRoutes from "./editorRoutes.js"; // <-- Import naya route
 
 const router = express.Router();
 
 // Public routes (Auth & Razorpay Webhook)
 router.use("/auth", authRoutes);
 router.use("/payment", paymentRoutes);
-
 
 // Protected routes
 router.use(protect);
@@ -26,5 +26,6 @@ router.use("/purchase-requests", purchaseRequestRoutes);
 router.use("/dashboard", dashboardRoutes);
 router.use("/notifications", notificationRoutes);
 router.use("/tickets", ticketRoutes);
+router.use("/editor", editorRoutes); // <-- Mount naya route
 
 export default router;

@@ -15,6 +15,11 @@ import LibrarianIssues from "./pages/LibrarianIssues";
 import LibrarianRequests from "./pages/LibrarianRequests";
 import LibrarianUsers from "./pages/LibrarianUsers";
 import LibrarianSupport from "./pages/LibrarianSupport";
+import LibrarianSubmissions from "./pages/LibrarianSubmissions"; // <-- Naya import
+
+// Editor / Author Pages
+import EditorHome from "./pages/EditorHome"; // <-- Naya import
+import EditorCreateBook from "./pages/EditorCreateBook"; // <-- Naya import
 
 // Reader / Purchaser Pages
 import PurchaserHome from "./pages/PurchaserHome";
@@ -31,12 +36,9 @@ function RootRedirect() {
   const { isAuthenticated, user, loading } = useAuth();
   if (loading) return null;
   if (!isAuthenticated) return <Navigate to="/login" replace />;
-  return (
-    <Navigate
-      to={user.role === "librarian" ? "/librarian" : "/purchaser"}
-      replace
-    />
-  );
+  if (user.role === "librarian") return <Navigate to="/librarian" replace />;
+  if (user.role === "editor") return <Navigate to="/editor" replace />;
+  return <Navigate to="/purchaser" replace />;
 }
 
 export default function App() {
@@ -49,7 +51,7 @@ export default function App() {
       <Route path="/delete-account-confirm" element={<DeleteAccountConfirm />} />
 
       {/* Dedicated In-Browser Book Reader (Protected) */}
-      <Route element={<ProtectedRoute roles={["purchaser", "librarian"]} />}>
+      <Route element={<ProtectedRoute roles={["purchaser", "librarian", "editor"]} />}>
         <Route path="/read/:id" element={<BookReader />} />
       </Route>
 
@@ -58,10 +60,22 @@ export default function App() {
         <Route path="/librarian" element={<AppLayout />}>
           <Route index element={<LibrarianHome />} />
           <Route path="books" element={<LibrarianBooks />} />
+          <Route path="submissions" element={<LibrarianSubmissions />} />
           <Route path="issues" element={<LibrarianIssues />} />
           <Route path="requests" element={<LibrarianRequests />} />
           <Route path="users" element={<LibrarianUsers />} />
           <Route path="support" element={<LibrarianSupport />} />
+          <Route path="profile" element={<Profile />} />
+        </Route>
+      </Route>
+
+      {/* Editor / Author Studio Group */}
+      <Route element={<ProtectedRoute roles={["editor"]} />}>
+        <Route path="/editor" element={<AppLayout />}>
+          <Route index element={<EditorHome />} />
+          <Route path="create" element={<EditorCreateBook />} />
+          <Route path="books/:id" element={<EditorCreateBook />} />
+          <Route path="manuscripts" element={<EditorHome />} />
           <Route path="profile" element={<Profile />} />
         </Route>
       </Route>

@@ -37,9 +37,10 @@ const NAV_SECTIONS = {
       ],
     },
     {
-      title: "Catalog & Sales",
+      title: "Catalog & Editorial",
       items: [
         { to: "/librarian/books", label: "Inventory Catalog", icon: BookIcon },
+        { to: "/librarian/submissions", label: "Book Submissions", icon: RequestIcon },
         { to: "/librarian/requests", label: "Orders & Payments", icon: RequestIcon },
       ],
     },
@@ -47,6 +48,21 @@ const NAV_SECTIONS = {
       title: "Administration",
       items: [
         { to: "/librarian/users", label: "Reader Accounts", icon: UsersNavIcon },
+      ],
+    },
+  ],
+  editor: [
+    {
+      title: "Author Studio",
+      items: [
+        { to: "/editor", label: "Studio Dashboard", icon: DashboardIcon, end: true },
+        { to: "/editor/create", label: "Create New Book", icon: BookIcon },
+      ],
+    },
+    {
+      title: "My Works",
+      items: [
+        { to: "/editor/manuscripts", label: "My Manuscripts", icon: RequestIcon },
       ],
     },
   ],
@@ -87,7 +103,7 @@ export default function AppLayout() {
   const avatarSrc = user?.avatar ? (user.avatar.startsWith("http") ? user.avatar : `${SERVER_URL}${user.avatar}`) : null;
   const tier = getEffectiveTier(user);
 
-  // Live capacity & active rentals load
+  // Live capacity & active rentals load (sirf readers ke liye)
   const fetchUserQuota = useCallback(async () => {
     if (user?.role !== "purchaser") return;
     try {
@@ -177,10 +193,10 @@ export default function AppLayout() {
           ))}
         </nav>
 
-        {/* ── User Card with Active Subscription Limit ── */}
+        {/* ── User Card with Role & Limits ── */}
         <div
           onClick={() => navigate(`/${user?.role}/profile`)}
-          title="View Account & Membership Limits"
+          title="View Account Profile"
           style={{
             padding: "12px 14px",
             borderRadius: "14px",
@@ -207,6 +223,8 @@ export default function AppLayout() {
               <div style={{ fontSize: "0.72rem", color: "var(--muted)", display: "flex", alignItems: "center", gap: 5, marginTop: 1 }}>
                 {user?.role === "librarian" ? (
                   "Store Administrator"
+                ) : user?.role === "editor" ? (
+                  "Author & Editor Studio"
                 ) : (
                   <>
                     <span
@@ -238,7 +256,7 @@ export default function AppLayout() {
             </div>
           </div>
 
-          {/* Capacity Progress Bar for Readers */}
+          {/* Capacity Progress Bar (Sirf Readers ke liye) */}
           {user?.role === "purchaser" && (
             <div style={{ marginTop: 2 }}>
               <div
@@ -302,14 +320,19 @@ export default function AppLayout() {
               <MenuIcon />
             </button>
             <div style={{ fontSize: "0.88rem", fontWeight: 600, color: "var(--muted)" }}>
-              {user?.role === "librarian" ? "Admin Console" : "Digital Reading Universe"}
+              {user?.role === "librarian"
+                ? "Admin Console"
+                : user?.role === "editor"
+                ? "Author & Publishing Studio"
+                : "Digital Reading Universe"}
             </div>
           </div>
 
           <div className="topbar-right" style={{ display: "flex", alignItems: "center", gap: 12 }}>
             <ThemeToggle />
 
-            {/* LIVE CREDITS PILL FOR READERS */}
+            {/* LIVE CREDITS PILL (Sirf Readers ke liye) */}
+            {/* LIVE CREDITS PILL (Clean SVG Vector) */}
             {user?.role === "purchaser" && (
               <div
                 title="Your available digital reading credits"
@@ -317,7 +340,7 @@ export default function AppLayout() {
                   display: "inline-flex",
                   alignItems: "center",
                   gap: 6,
-                  padding: "5px 12px",
+                  padding: "6px 14px",
                   borderRadius: "999px",
                   background: "var(--soft)",
                   border: "1px solid var(--border)",
@@ -327,37 +350,79 @@ export default function AppLayout() {
                   userSelect: "none",
                 }}
               >
-                <span style={{ fontSize: "0.95rem" }}>🪙</span>
+                {/* Clean Coin SVG */}
+                <svg
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="#f59e0b"
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 7v10" />
+                  <path d="M15 9.5a2.5 2.5 0 0 0-5 0c0 4 5 1.5 5 5a2.5 2.5 0 0 1-5 0" />
+                </svg>
                 <span>{user?.credits ?? 100} Credits</span>
               </div>
             )}
 
-            {/* Pass Upgrade Pill (Reader only) */}
+            {/* PASS UPGRADE PILL (No .btn class conflict - Multi-Theme Safe) */}
             {user?.role === "purchaser" && (
               <button
                 type="button"
-                className="btn btn-sm"
                 onClick={() => setShowMembershipModal(true)}
                 style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "6px 14px",
+                  borderRadius: "999px",
+                  fontSize: "0.82rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  transition: "all 0.15s ease",
                   background:
                     tier.tier === "ultimate"
                       ? "linear-gradient(135deg, #f59e0b, #d97706)"
                       : tier.tier === "premium"
                       ? "linear-gradient(135deg, #6366f1, #8b5cf6)"
-                      : "var(--surface)",
-                  color: tier.tier === "free" ? "var(--text)" : "#fff",
-                  border: tier.tier === "free" ? "1px solid var(--border)" : "none",
-                  fontWeight: 700,
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 6,
-                  cursor: "pointer",
-                  borderRadius: "999px",
-                  padding: "6px 14px",
+                      : "var(--soft-2)",
+                  color:
+                    tier.tier === "ultimate" || tier.tier === "premium"
+                      ? "#ffffff"
+                      : "var(--text)",
+                  border: "1px solid var(--border)",
                 }}
+                onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--primary)")}
+                onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
               >
+                {/* Clean Star Badge SVG */}
+                <svg
+                  width="13"
+                  height="13"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke={
+                    tier.tier === "ultimate" || tier.tier === "premium"
+                      ? "#ffffff"
+                      : "var(--primary)"
+                  }
+                  strokeWidth="2.2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
+
                 <span>{tier.badge} Pass</span>
-                {tier.tier === "free" && <span style={{ fontSize: "0.75rem", opacity: 0.8 }}>(Upgrade)</span>}
+                {tier.tier === "free" && (
+                  <span style={{ fontSize: "0.74rem", color: "var(--muted)", textDecoration: "underline" }}>
+                    (Upgrade)
+                  </span>
+                )}
               </button>
             )}
 
@@ -418,11 +483,23 @@ export default function AppLayout() {
                       className="badge"
                       style={{
                         marginTop: 6,
-                        background: user?.role === "librarian" ? "var(--primary)" : "var(--soft)",
-                        color: user?.role === "librarian" ? "#fff" : "var(--primary)",
+                        background:
+                          user?.role === "librarian"
+                            ? "var(--primary)"
+                            : user?.role === "editor"
+                            ? "#2D1B69"
+                            : "var(--soft)",
+                        color:
+                          user?.role === "librarian" || user?.role === "editor"
+                            ? "#C8FF3D"
+                            : "var(--primary)",
                       }}
                     >
-                      {user?.role === "librarian" ? "Store Administrator" : `${tier.badge} Pass`}
+                      {user?.role === "librarian"
+                        ? "Store Administrator"
+                        : user?.role === "editor"
+                        ? "Author & Editor"
+                        : `${tier.badge} Pass`}
                     </span>
                   </div>
 

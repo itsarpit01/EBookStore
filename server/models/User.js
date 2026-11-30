@@ -14,7 +14,7 @@ const userSchema = new mongoose.Schema(
     googleId: { type: String, default: null },
     role: {
       type: String,
-      enum: ["librarian", "purchaser"],
+      enum: ["librarian", "purchaser","editor"],
       default: "purchaser",
     },
     avatar: { type: String, default: "" },

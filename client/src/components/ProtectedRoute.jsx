@@ -12,7 +12,7 @@ export default function ProtectedRoute({ roles }) {
   }
 
   if (roles && !roles.includes(user.role)) {
-    const home = user.role === "librarian" ? "/librarian" : "/purchaser";
+    const home = user.role === "librarian" ? "/librarian" : user.role==="editor"?"/editor":"/purchaser";
     return <Navigate to={home} replace />;
   }
 

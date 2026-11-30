@@ -80,24 +80,56 @@ export default function PurchaserHome() {
               Browse the store, rent or buy e-books, and manage your active digital passes.
             </p>
           </div>
-          <button
-            className="btn btn-sm"
+                 <button
+            type="button"
             onClick={() => setShowUpgradeModal(true)}
             style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "7px 16px",
+              borderRadius: "999px",
+              fontSize: "0.84rem",
+              fontWeight: 700,
+              cursor: "pointer",
+              transition: "all 0.15s ease",
               background:
                 tier.tier === "ultimate"
                   ? "linear-gradient(135deg, #f59e0b, #d97706)"
                   : tier.tier === "premium"
                   ? "linear-gradient(135deg, #6366f1, #4338ca)"
                   : "var(--surface)",
-              color: tier.tier === "free" ? "var(--text)" : "#fff",
-              border: tier.tier === "free" ? "1px solid var(--border)" : "none",
-              fontWeight: 700,
-              padding: "6px 14px",
-              borderRadius: 20,
+              color:
+                tier.tier === "ultimate" || tier.tier === "premium"
+                  ? "#ffffff"
+                  : "var(--text)",
+              border: "1px solid var(--border)",
+              boxShadow: "var(--shadow-sm)",
             }}
+            onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--primary)")}
+            onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
           >
-            {tier.badge} Pass • {userCredits} Credits Available
+            {/* Clean Star Badge SVG */}
+            <svg
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke={
+                tier.tier === "ultimate" || tier.tier === "premium"
+                  ? "#ffffff"
+                  : "var(--primary)"
+              }
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+            </svg>
+
+            <span>{tier.badge} Pass</span>
+            <span style={{ color: "var(--muted)", opacity: 0.6 }}>•</span>
+            <span style={{ color: "var(--muted)" }}>{userCredits} Credits Available</span>
           </button>
         </div>
 

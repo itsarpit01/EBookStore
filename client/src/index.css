@@ -130,42 +130,55 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* ---------- Buttons ---------- */
-/* ---------- Buttons ---------- */
+/* ---------- Buttons (Clean Multi-Theme Contrast) ---------- */
 .btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
   padding: 10px 18px;
-  border: 1px solid rgba(200, 255, 61, 0.3);
+  border: 1px solid transparent;
   border-radius: 10px;
   background: #2D1B69;
-  color: #C8FF3D !important; /* Neon Green matching active tabs */
+  color: #ffffff;
   font-weight: 700;
   font-size: 14px;
   cursor: pointer;
-  text-decoration: none !important;
+  text-decoration: none;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  box-shadow: 0 3px 10px rgba(45, 27, 105, 0.25);
+  box-shadow: 0 3px 10px rgba(45, 27, 105, 0.2);
 }
 .btn:hover {
   background: #1e1147;
-  color: #C8FF3D !important;
-  border-color: #C8FF3D;
-  text-decoration: none !important;
+  color: #ffffff;
   transform: translateY(-1px);
-  box-shadow: 0 5px 16px rgba(200, 255, 61, 0.25);
+  box-shadow: 0 5px 14px rgba(45, 27, 105, 0.35);
+}
+
+/* Neon Green Button Variant (High Contrast Dark Text) */
+.btn-neon {
+  background: #C8FF3D !important;
+  color: #120b29 !important;
+  border: 1px solid #b3ee28 !important;
+  font-weight: 800 !important;
+  box-shadow: 0 3px 12px rgba(200, 255, 61, 0.3) !important;
+}
+.btn-neon:hover {
+  background: #b3ee28 !important;
+  color: #120b29 !important;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 18px rgba(200, 255, 61, 0.45) !important;
 }
 
 :root[data-theme="dark"] .btn {
   background: #C8FF3D;
-  color: #120b29 !important;
+  color: #120b29;
   border: 1px solid #C8FF3D;
   box-shadow: 0 3px 12px rgba(200, 255, 61, 0.25);
 }
 :root[data-theme="dark"] .btn:hover {
   background: #b3ee28;
-  color: #120b29 !important;
+  color: #120b29;
   box-shadow: 0 5px 16px rgba(200, 255, 61, 0.35);
 }
 
@@ -175,36 +188,59 @@ input:focus, select:focus, textarea:focus {
 
 .btn-soft {
   background: var(--soft);
-  color: #2D1B69 !important;
+  color: #2D1B69;
   box-shadow: none;
 }
 .btn-soft:hover {
   background: var(--soft-hover);
-  color: #1e1147 !important;
+  color: #1e1147;
   box-shadow: none;
   transform: none;
 }
 :root[data-theme="dark"] .btn-soft {
   background: var(--soft);
-  color: var(--text) !important;
+  color: var(--text);
 }
 
 .btn-danger {
   background: var(--danger-bg);
-  color: var(--danger) !important;
+  color: var(--danger);
   box-shadow: none;
 }
 .btn-danger:hover {
   background: var(--danger-hover);
-  color: var(--danger) !important;
+  color: var(--danger);
   box-shadow: none;
   transform: none;
 }
 
-.btn-sm {
-  padding: 6px 12px;
+/* ── Universal Pass / Membership Pill (Zero Contrast Collisions) ── */
+.pill-pass {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 999px;
   font-size: 13px;
-  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  background: var(--soft);
+  color: var(--primary);
+  border: 1px solid var(--border);
+}
+.pill-pass:hover {
+  border-color: var(--primary);
+  transform: translateY(-1px);
+}
+:root[data-theme="dark"] .pill-pass {
+  background: rgba(200, 255, 61, 0.12);
+  color: #C8FF3D;
+  border-color: rgba(200, 255, 61, 0.4);
+}
+:root[data-theme="dark"] .pill-pass:hover {
+  background: rgba(200, 255, 61, 0.22);
+  border-color: #C8FF3D;
 }
 
 .icon-btn {

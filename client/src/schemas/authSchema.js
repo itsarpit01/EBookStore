@@ -3,6 +3,7 @@ import { z } from "zod";
 export const registerFormSchema = z.object({
   name: z.string().trim().min(2, "Name must be at least 2 characters").max(50, "Max 50 characters"),
   email: z.string().trim().toLowerCase().email("Invalid email address"),
+  role: z.enum(["purchaser", "editor"]).default("purchaser").optional(),
   password: z
     .string()
     .min(8, "Password must be at least 8 characters")

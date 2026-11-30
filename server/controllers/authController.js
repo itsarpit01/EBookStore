@@ -36,10 +36,10 @@ const cookieOptions = {
 };
 
 // POST /api/auth/register
+// POST /api/auth/register
 export const register = async (req, res) => {
   try {
-    // role yahan se nahi liya jata: public register se hamesha purchaser.
-    const { name, email, password } = req.body;
+    const { name, email, password, role } = req.body;
 
     const exists = await User.findOne({ email });
     if (exists) {
@@ -48,21 +48,28 @@ export const register = async (req, res) => {
 
     const hashedPassword = await bcrypt.hash(password, 10);
 
+    // Public registration sirf purchaser ya editor ke liye allow hai
+    const allowedRoles = ["purchaser", "editor"];
+    const userRole = allowedRoles.includes(role) ? role : "purchaser";
+
     const user = await User.create({
       name,
       email,
       password: hashedPassword,
-      role: "purchaser",
+      role: userRole,
     });
 
-    // ── NEW: Trigger Welcome Email in background ──
+    // Welcome Email in background
     sendWelcomeEmail(user.email, user.name).catch((err) =>
       console.error("[Auth] Welcome email error:", err.message)
     );
 
-    res.status(201).json({ user: publicUser(user) });
-  } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(201).json({
+      message: "Account registered successfully",
+      user: publicUser(user),
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Registration failed", error: err.message });
   }
 };
 

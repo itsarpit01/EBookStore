@@ -15,8 +15,6 @@ export default function BookReader() {
   const [readerTheme, setReaderTheme] = useState("sepia"); // 'light', 'sepia', 'dark'
   const [page, setPage] = useState(1);
 
-  const totalPages = 12;
-
   useEffect(() => {
     const fetchBook = async () => {
       try {
@@ -46,6 +44,10 @@ export default function BookReader() {
       </div>
     );
   }
+
+  const chapters = book?.chapters || [];
+  const totalChapters = Math.max(1, chapters.length);
+  const activeChapter = chapters[page - 1];
 
   return (
     <div
@@ -134,24 +136,32 @@ export default function BookReader() {
         }}
       >
         <div style={{ opacity: 0.6, fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 12 }}>
-          Section {page} of {totalPages}
+          Chapter {page} of {totalChapters}
         </div>
 
         <h2 style={{ marginBottom: 20, fontSize: "1.4em", fontFamily: "inherit" }}>
-          {book?.title} — Chapter {page}
+          {activeChapter?.title || `${book?.title} — Chapter ${page}`}
         </h2>
 
-        <p style={{ marginBottom: 16 }}>
-          {book?.description ||
-            "Welcome to the digital reading edition. Enjoy seamless uninterrupted reading with adjustable font sizes and comfortable reading themes."}
-        </p>
-
-        <p style={{ marginBottom: 16 }}>
-          This digital copy is authorized for active lease holders and permanent buyers. You can bookmark your progress and resume reading anytime from any device.
-        </p>
+        {activeChapter?.content ? (
+          <div
+            dangerouslySetInnerHTML={{ __html: activeChapter.content }}
+            style={{ lineHeight: 1.8 }}
+          />
+        ) : (
+          <>
+            <p style={{ marginBottom: 16 }}>
+              {book?.description ||
+                "Welcome to the digital reading edition. Enjoy seamless uninterrupted reading with adjustable font sizes and comfortable reading themes."}
+            </p>
+            <p style={{ marginBottom: 16 }}>
+              This digital copy is authorized for active lease holders and permanent buyers. You can bookmark your progress and resume reading anytime from any device.
+            </p>
+          </>
+        )}
       </div>
 
-      {/* Bottom Page Navigation */}
+      {/* Bottom Chapter/Page Navigation */}
       <div
         style={{
           display: "flex",
@@ -167,19 +177,19 @@ export default function BookReader() {
           disabled={page <= 1}
           className="btn btn-soft btn-sm"
         >
-          ← Previous
+          ← Previous Chapter
         </button>
 
         <span style={{ fontSize: "0.85rem", opacity: 0.8 }}>
-          Page {page} / {totalPages}
+          Chapter {page} / {totalChapters}
         </span>
 
         <button
-          onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-          disabled={page >= totalPages}
+          onClick={() => setPage((p) => Math.min(totalChapters, p + 1))}
+          disabled={page >= totalChapters}
           className="btn btn-soft btn-sm"
         >
-          Next →
+          Next Chapter →
         </button>
       </div>
     </div>

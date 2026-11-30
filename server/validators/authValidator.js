@@ -23,6 +23,7 @@ export const registerSchema = z.object({
     .max(50),
   email: emailSchema,
   password: passwordSchema,
+    role: z.enum(["purchaser", "editor"]).default("purchaser").optional(), 
 });
 
 export const loginSchema = z.object({
