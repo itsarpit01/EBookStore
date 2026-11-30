@@ -1,11 +1,15 @@
 import Book from "../models/Book.js";
 
+// Helper: Safely get logged-in User ID (JWT payload uses req.user.id)
+const getUserId = (req) => String(req.user?.id || req.user?._id || "");
+
 // ── 1. Get All Manuscripts created by the logged-in Editor ──
 export const getMyManuscripts = async (req, res) => {
   try {
-    const books = await Book.find({ createdBy: req.user._id })
+    const userId = getUserId(req);
+    const books = await Book.find({ createdBy: userId })
       .sort({ updatedAt: -1 })
-      .select("-chapters.content"); // Content bada hota hai, list me lightweight data bhejenge
+      .select("-chapters.content");
 
     res.json(books);
   } catch (err) {
@@ -17,6 +21,7 @@ export const getMyManuscripts = async (req, res) => {
 export const createManuscript = async (req, res) => {
   try {
     const { title, author, category, price, creditPrice } = req.body;
+    const userId = getUserId(req);
 
     const generatedIsbn = `EBK-${Date.now().toString().slice(-8)}-${Math.floor(Math.random() * 899 + 100)}`;
 
@@ -29,7 +34,7 @@ export const createManuscript = async (req, res) => {
       creditPrice: Number(creditPrice) > 0 ? Number(creditPrice) : 30,
       totalCopies: 9999,
       availableCopies: 9999,
-      createdBy: req.user._id,
+      createdBy: userId,
       status: "draft",
       coverImage: req.file ? `/uploads/${req.file.filename}` : "",
       chapters: [
@@ -54,8 +59,11 @@ export const getManuscriptById = async (req, res) => {
     const book = await Book.findById(req.params.id);
     if (!book) return res.status(404).json({ message: "Manuscript not found" });
 
+    const userId = getUserId(req);
+    const isOwner = book.createdBy && String(book.createdBy) === userId;
+
     // Sirf book creator ya librarian hi dekh sakta hai
-    if (req.user.role !== "librarian" && String(book.createdBy) !== String(req.user._id)) {
+    if (req.user.role !== "librarian" && !isOwner) {
       return res.status(403).json({ message: "Access denied" });
     }
 
@@ -71,7 +79,10 @@ export const updateManuscript = async (req, res) => {
     const book = await Book.findById(req.params.id);
     if (!book) return res.status(404).json({ message: "Manuscript not found" });
 
-    if (String(book.createdBy) !== String(req.user._id)) {
+    const userId = getUserId(req);
+    const isOwner = book.createdBy && String(book.createdBy) === userId;
+
+    if (req.user.role !== "librarian" && !isOwner) {
       return res.status(403).json({ message: "Access denied" });
     }
 
@@ -112,7 +123,10 @@ export const submitManuscriptForReview = async (req, res) => {
     const book = await Book.findById(req.params.id);
     if (!book) return res.status(404).json({ message: "Manuscript not found" });
 
-    if (String(book.createdBy) !== String(req.user._id)) {
+    const userId = getUserId(req);
+    const isOwner = book.createdBy && String(book.createdBy) === userId;
+
+    if (req.user.role !== "librarian" && !isOwner) {
       return res.status(403).json({ message: "Access denied" });
     }
 
@@ -132,48 +146,75 @@ export const submitManuscriptForReview = async (req, res) => {
 };
 
 // ── 6. Day, Week, Month Reader Engagement Analytics for Graph ──
+// ── 6. Day, Week, Month Reader Engagement Analytics for Graph (Real Data Only) ──
 export const getEditorAnalytics = async (req, res) => {
   try {
     const timeframe = req.query.timeframe || "week"; // 'day', 'week', 'month'
+    const userId = getUserId(req);
 
-    // Logged in editor ki saari books
-    const myBooks = await Book.find({ createdBy: req.user._id });
-    const bookIds = myBooks.map((b) => b._id);
+    // Sirf logged in editor ki books
+    const myBooks = await Book.find({ createdBy: userId });
+    const publishedBooks = myBooks.filter((b) => b.status === "published");
 
-    // Dummy / Seeded reader stats if fresh book
-    const now = new Date();
+    // Published books ke saare actual reader logs
+    const allLogs = publishedBooks.flatMap((b) => b.readerLogs || []);
+
     let graphData = [];
+    const now = new Date();
 
     if (timeframe === "day") {
       // Last 24 Hours in 4-hour intervals
       const hours = ["00:00", "04:00", "08:00", "12:00", "16:00", "20:00"];
-      graphData = hours.map((h, i) => ({
-        label: h,
-        readers: Math.floor(Math.random() * 8 + i * 2),
-        pagesRead: Math.floor(Math.random() * 25 + i * 8),
-      }));
+      graphData = hours.map((h, i) => {
+        const startHour = i * 4;
+        const endHour = startHour + 4;
+        const logsInInterval = allLogs.filter((log) => {
+          const d = new Date(log.date);
+          const isToday = d.toDateString() === now.toDateString();
+          const hr = d.getHours();
+          return isToday && hr >= startHour && hr < endHour;
+        });
+        const uniqueReaders = new Set(logsInInterval.map((l) => String(l.reader || l._id))).size;
+        const pagesRead = logsInInterval.reduce((sum, l) => sum + (l.pagesRead || 0), 0);
+        return { label: h, readers: uniqueReaders, pagesRead };
+      });
     } else if (timeframe === "week") {
-      // Last 7 Days (Mon to Sun)
+      // Days of the Week: Mon to Sun
       const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-      graphData = days.map((d, i) => ({
-        label: d,
-        readers: Math.floor(Math.random() * 15 + i * 3 + 5),
-        pagesRead: Math.floor(Math.random() * 60 + i * 15 + 20),
-      }));
+      graphData = days.map((d, i) => {
+        const logsForDay = allLogs.filter((log) => {
+          const logDate = new Date(log.date);
+          const logDay = (logDate.getDay() + 6) % 7; // 0 = Mon, 6 = Sun
+          const diffDays = Math.floor((now - logDate) / (1000 * 60 * 60 * 24));
+          return logDay === i && diffDays < 7;
+        });
+        const uniqueReaders = new Set(logsForDay.map((l) => String(l.reader || l._id))).size;
+        const pagesRead = logsForDay.reduce((sum, l) => sum + (l.pagesRead || 0), 0);
+        return { label: d, readers: uniqueReaders, pagesRead };
+      });
     } else {
-      // Last 6 Months
-      const months = ["Jun", "Jul", "Aug", "Sep", "Oct", "Nov"];
-      graphData = months.map((m, i) => ({
-        label: m,
-        readers: Math.floor(Math.random() * 40 + i * 20 + 30),
-        pagesRead: Math.floor(Math.random() * 200 + i * 80 + 150),
-      }));
+      // 12 Months
+      const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+      const currentYear = now.getFullYear();
+      graphData = months.map((m, i) => {
+        const logsForMonth = allLogs.filter((log) => {
+          const logDate = new Date(log.date);
+          return logDate.getMonth() === i && logDate.getFullYear() === currentYear;
+        });
+        const uniqueReaders = new Set(logsForMonth.map((l) => String(l.reader || l._id))).size;
+        const pagesRead = logsForMonth.reduce((sum, l) => sum + (l.pagesRead || 0), 0);
+        return { label: m, readers: uniqueReaders, pagesRead };
+      });
     }
 
     const totalManuscripts = myBooks.length;
-    const publishedCount = myBooks.filter((b) => b.status === "published").length;
+    const publishedCount = publishedBooks.length;
     const inReviewCount = myBooks.filter((b) => b.status === "submitted").length;
     const draftCount = myBooks.filter((b) => b.status === "draft").length;
+
+    // Real lifetime readers and total pages
+    const lifetimeReaders = new Set(allLogs.map((l) => String(l.reader || l._id))).size;
+    const totalPagesRead = allLogs.reduce((sum, l) => sum + (l.pagesRead || 0), 0);
 
     res.json({
       timeframe,
@@ -183,15 +224,14 @@ export const getEditorAnalytics = async (req, res) => {
         publishedCount,
         inReviewCount,
         draftCount,
-        lifetimeReaders: graphData.reduce((acc, curr) => acc + curr.readers, 0) * 3,
-        totalPagesRead: graphData.reduce((acc, curr) => acc + curr.pagesRead, 0) * 4,
+        lifetimeReaders,
+        totalPagesRead,
       },
     });
   } catch (err) {
     res.status(500).json({ message: "Failed to fetch analytics", error: err.message });
   }
 };
-
 // ── 7. Admin Endpoints: Get Submissions, Approve, Reject ──
 export const getAdminSubmissions = async (req, res) => {
   try {

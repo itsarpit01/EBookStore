@@ -3,15 +3,20 @@ import api, { SERVER_URL } from "../api/axios";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
 import Modal from "../components/Modal";
-import { BookIcon, CheckIcon, CloseIcon } from "../components/Icons";
+import ConfirmModal from "../components/ConfirmModal";
+import { BookIcon, CheckIcon } from "../components/Icons";
 
 export default function LibrarianSubmissions() {
   const toast = useToast();
   const [submissions, setSubmissions] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Track which manuscripts have been opened/reviewed by admin
+  const [reviewedIds, setReviewedIds] = useState(new Set());
+
   // Review & Action Modals
   const [previewBook, setPreviewBook] = useState(null);
+  const [confirmPublishBook, setConfirmPublishBook] = useState(null);
   const [rejectingBook, setRejectingBook] = useState(null);
   const [feedback, setFeedback] = useState("");
   const [processing, setProcessing] = useState(false);
@@ -31,12 +36,20 @@ export default function LibrarianSubmissions() {
     loadSubmissions();
   }, []);
 
-  const handleApprove = async (book) => {
-    if (!confirm(`Are you sure you want to approve and publish "${book.title}" to the live store?`)) return;
+  // When admin clicks "Read & Review", unlock the review status for this manuscript
+  const handleOpenReview = (book) => {
+    setReviewedIds((prev) => new Set(prev).add(book._id));
+    setPreviewBook(book);
+  };
+
+  // On-screen execution (No browser window.confirm)
+  const executeApprove = async () => {
+    if (!confirmPublishBook) return;
     setProcessing(true);
     try {
-      await api.patch(`/editor/submissions/${book._id}/approve`);
-      toast.success(`"${book.title}" is now published and live in store!`);
+      await api.patch(`/editor/submissions/${confirmPublishBook._id}/approve`);
+      toast.success(`"${confirmPublishBook.title}" is now published and live in store!`);
+      setConfirmPublishBook(null);
       setPreviewBook(null);
       loadSubmissions();
     } catch (err) {
@@ -76,7 +89,21 @@ export default function LibrarianSubmissions() {
         <p className="empty">Loading submissions...</p>
       ) : submissions.length === 0 ? (
         <div className="card" style={{ textAlign: "center", padding: "48px 20px" }}>
-          <div style={{ fontSize: "2.5rem", marginBottom: 8 }}>✅</div>
+          <div
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: "50%",
+              background: "var(--soft)",
+              color: "var(--primary)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              margin: "0 auto 14px",
+            }}
+          >
+            <CheckIcon size={26} />
+          </div>
           <h4 style={{ margin: "0 0 6px" }}>All clear! No pending submissions</h4>
           <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
             When authors submit their finished manuscripts for review, they will appear here.
@@ -96,47 +123,65 @@ export default function LibrarianSubmissions() {
               </tr>
             </thead>
             <tbody>
-              {submissions.map((b) => (
-                <tr key={b._id}>
-                  <td>
-                    <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{b.title}</div>
-                    <span className="cell-sub">{b.chapters?.length || 1} chapter(s)</span>
-                  </td>
-                  <td>
-                    <div style={{ fontWeight: 600 }}>{b.createdBy?.name || b.author}</div>
-                    <span className="cell-sub">{b.createdBy?.email}</span>
-                  </td>
-                  <td>
-                    <span className="badge" style={{ background: "var(--soft)", color: "var(--primary)" }}>
-                      {b.category || "General"}
-                    </span>
-                  </td>
-                  <td>
-                    <span style={{ fontWeight: 700 }}>₹{b.price}</span>
-                    <span className="cell-sub">{b.creditPrice || 30} Credits</span>
-                  </td>
-                  <td style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-                    {b.submittedAt ? new Date(b.submittedAt).toLocaleDateString() : "Recently"}
-                  </td>
-                  <td style={{ textAlign: "right" }}>
-                    <button
-                      className="btn btn-sm btn-soft"
-                      onClick={() => setPreviewBook(b)}
-                      style={{ marginRight: 8 }}
-                    >
-                      Read & Review
-                    </button>
-                    <button
-                      className="btn btn-sm"
-                      style={{ background: "#C8FF3D", color: "#120b29", fontWeight: 800 }}
-                      onClick={() => handleApprove(b)}
-                      disabled={processing}
-                    >
-                      ✓ Publish
-                    </button>
-                  </td>
-                </tr>
-              ))}
+              {submissions.map((b) => {
+                const isReviewed = reviewedIds.has(b._id);
+
+                return (
+                  <tr key={b._id}>
+                    <td>
+                      <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{b.title}</div>
+                      <span className="cell-sub">{b.chapters?.length || 1} chapter(s)</span>
+                    </td>
+                    <td>
+                      <div style={{ fontWeight: 600 }}>{b.createdBy?.name || b.author}</div>
+                      <span className="cell-sub">{b.createdBy?.email}</span>
+                    </td>
+                    <td>
+                      <span className="badge" style={{ background: "var(--soft)", color: "var(--primary)" }}>
+                        {b.category || "General"}
+                      </span>
+                    </td>
+                    <td>
+                      <span style={{ fontWeight: 700 }}>₹{b.price}</span>
+                      <span className="cell-sub">{b.creditPrice || 30} Credits</span>
+                    </td>
+                    <td style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                      {b.submittedAt ? new Date(b.submittedAt).toLocaleDateString() : "Recently"}
+                    </td>
+                    <td style={{ textAlign: "right" }}>
+                      <button
+                        className="btn btn-sm btn-soft"
+                        onClick={() => handleOpenReview(b)}
+                        style={{ marginRight: 8, padding: "6px 14px", fontWeight: 600 }}
+                      >
+                        Read & Review
+                      </button>
+                      <button
+                        className="btn btn-sm"
+                        style={{
+                          background: isReviewed ? "#C8FF3D" : "var(--soft)",
+                          color: isReviewed ? "#120b29" : "var(--muted)",
+                          fontWeight: 700,
+                          padding: "6px 16px",
+                          border: isReviewed ? "none" : "1px solid var(--border)",
+                          opacity: isReviewed ? 1 : 0.5,
+                          cursor: isReviewed ? "pointer" : "not-allowed",
+                          transition: "all 0.2s ease",
+                        }}
+                        onClick={() => isReviewed && setConfirmPublishBook(b)}
+                        disabled={!isReviewed || processing}
+                        title={
+                          isReviewed
+                            ? "Publish manuscript to store"
+                            : "Admin must read & review chapters before publishing"
+                        }
+                      >
+                        Publish
+                      </button>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
@@ -146,113 +191,265 @@ export default function LibrarianSubmissions() {
       {previewBook && (
         <Modal
           title={`Review Manuscript: ${previewBook.title}`}
+          maxWidth="780px"
           onClose={() => setPreviewBook(null)}
           footer={
             <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
               <button
                 type="button"
-                className="btn btn-danger btn-sm"
+                className="btn btn-sm"
+                style={{
+                  background: "rgba(239, 68, 68, 0.08)",
+                  color: "#ef4444",
+                  border: "1px solid rgba(239, 68, 68, 0.25)",
+                  fontWeight: 600,
+                  padding: "8px 16px",
+                  borderRadius: "8px",
+                  cursor: "pointer",
+                }}
                 onClick={() => setRejectingBook(previewBook)}
               >
-                ✕ Request Revisions
+                Request Revisions
               </button>
-              <div style={{ display: "flex", gap: 10 }}>
-                <button type="button" className="btn btn-soft" onClick={() => setPreviewBook(null)}>
+
+              <div style={{ display: "flex", gap: 10, alignItems: "center" }}>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-soft"
+                  style={{
+                    padding: "8px 18px",
+                    borderRadius: "8px",
+                    fontWeight: 600,
+                  }}
+                  onClick={() => setPreviewBook(null)}
+                >
                   Close
                 </button>
                 <button
                   type="button"
-                  className="btn"
-                  style={{ background: "#C8FF3D", color: "#120b29", fontWeight: 800 }}
-                  onClick={() => handleApprove(previewBook)}
+                  className="btn btn-sm"
+                  style={{
+                    background: "#C8FF3D",
+                    color: "#0f172a",
+                    fontWeight: 800,
+                    padding: "8px 20px",
+                    borderRadius: "8px",
+                    border: "none",
+                    cursor: "pointer",
+                  }}
+                  onClick={() => setConfirmPublishBook(previewBook)}
                 >
-                  ✓ Approve & Publish to Store
+                  Approve & Publish to Store
                 </button>
               </div>
             </div>
           }
         >
-          <div style={{ maxHeight: "65vh", overflowY: "auto", paddingRight: 6 }}>
-            <div style={{ display: "flex", gap: 16, marginBottom: 20, paddingBottom: 16, borderBottom: "1px solid var(--border)" }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
+            {/* Header info */}
+            <div
+              style={{
+                display: "flex",
+                gap: 16,
+                paddingBottom: 18,
+                borderBottom: "1px solid var(--border)",
+                alignItems: "flex-start",
+              }}
+            >
               {previewBook.coverImage ? (
                 <img
-                  src={previewBook.coverImage.startsWith("http") ? previewBook.coverImage : `${SERVER_URL}${previewBook.coverImage}`}
+                  src={
+                    previewBook.coverImage.startsWith("http")
+                      ? previewBook.coverImage
+                      : `${SERVER_URL}${previewBook.coverImage}`
+                  }
                   alt="cover"
-                  style={{ width: 80, height: 110, objectFit: "cover", borderRadius: 8 }}
+                  style={{
+                    width: 84,
+                    height: 116,
+                    objectFit: "cover",
+                    borderRadius: 8,
+                    border: "1px solid var(--border)",
+                  }}
                 />
               ) : (
-                <div style={{ width: 80, height: 110, background: "var(--soft)", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center" }}>
-                  <BookIcon size={30} />
+                <div
+                  style={{
+                    width: 84,
+                    height: 116,
+                    background: "var(--soft)",
+                    borderRadius: 8,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    border: "1px solid var(--border)",
+                  }}
+                >
+                  <BookIcon size={32} />
                 </div>
               )}
-              <div>
-                <h3 style={{ margin: "0 0 4px" }}>{previewBook.title}</h3>
-                <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.85rem" }}>
-                  By <strong>{previewBook.author || previewBook.createdBy?.name}</strong> • Category: {previewBook.category}
+              <div style={{ flex: 1 }}>
+                <h3 style={{ margin: "0 0 6px", fontSize: "1.25rem", fontWeight: 700 }}>
+                  {previewBook.title}
+                </h3>
+                <p style={{ margin: "0 0 10px", color: "var(--muted)", fontSize: "0.88rem" }}>
+                  By <strong style={{ color: "var(--text)" }}>{previewBook.author || previewBook.createdBy?.name}</strong> • Category: {previewBook.category}
                 </p>
-                <div style={{ marginTop: 8, display: "flex", gap: 8 }}>
-                  <span className="badge badge-success">₹{previewBook.price} Lifetime</span>
-                  <span className="badge" style={{ background: "var(--soft)" }}>🪙 {previewBook.creditPrice || 30} Credits</span>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <span
+                    className="badge badge-success"
+                    style={{ fontWeight: 700, padding: "4px 10px", fontSize: "0.8rem" }}
+                  >
+                    ₹{previewBook.price} Lifetime
+                  </span>
+                  <span
+                    className="badge"
+                    style={{
+                      background: "var(--soft)",
+                      color: "var(--text)",
+                      fontWeight: 700,
+                      padding: "4px 10px",
+                      fontSize: "0.8rem",
+                    }}
+                  >
+                    {previewBook.creditPrice || 30} Credits
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Chapters Reading Preview */}
-            <h4>Chapters Content:</h4>
-            {previewBook.chapters?.map((ch, idx) => (
+            {/* Chapters list */}
+            <div>
               <div
-                key={idx}
                 style={{
-                  marginBottom: 20,
-                  padding: 16,
-                  borderRadius: 12,
-                  background: "var(--soft-2)",
-                  border: "1px solid var(--border)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  marginBottom: 14,
                 }}
               >
-                <h5 style={{ margin: "0 0 10px", fontSize: "1rem", color: "var(--primary)" }}>
-                  {ch.title || `Chapter ${idx + 1}`}
-                </h5>
-                <div
-                  dangerouslySetInnerHTML={{ __html: ch.content || "<p><i>No content</i></p>" }}
-                  style={{ fontSize: "0.9rem", lineHeight: 1.6 }}
-                />
+                <h4 style={{ margin: 0, fontSize: "1rem", fontWeight: 700 }}>
+                  Chapters Content ({previewBook.chapters?.length || 0})
+                </h4>
               </div>
-            ))}
+
+              {previewBook.chapters && previewBook.chapters.length > 0 ? (
+                <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+                  {previewBook.chapters.map((ch, idx) => (
+                    <div
+                      key={idx}
+                      style={{
+                        padding: "16px 20px",
+                        borderRadius: 10,
+                        background: "var(--surface)",
+                        border: "1px solid var(--border)",
+                      }}
+                    >
+                      <div
+                        style={{
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "space-between",
+                          marginBottom: 12,
+                          paddingBottom: 8,
+                          borderBottom: "1px dashed var(--border)",
+                        }}
+                      >
+                        <span
+                          style={{
+                            fontWeight: 700,
+                            fontSize: "0.95rem",
+                            color: "var(--primary)",
+                          }}
+                        >
+                          {ch.title || `Chapter ${idx + 1}`}
+                        </span>
+                        <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                          Chapter {idx + 1}
+                        </span>
+                      </div>
+                      <div
+                        dangerouslySetInnerHTML={{
+                          __html: ch.content || "<p><i>No content written for this chapter.</i></p>",
+                        }}
+                        style={{
+                          fontSize: "0.9rem",
+                          lineHeight: 1.65,
+                          color: "var(--text)",
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p style={{ color: "var(--muted)", fontStyle: "italic", fontSize: "0.9rem" }}>
+                  No chapters found in this manuscript.
+                </p>
+              )}
+            </div>
           </div>
         </Modal>
+      )}
+
+      {/* ── On-Screen Confirm Publish Modal (No Browser Alerts!) ── */}
+      {confirmPublishBook && (
+        <ConfirmModal
+          title="Publish Manuscript to Store"
+          message={`Are you sure you want to approve "${confirmPublishBook.title}"? It will be published immediately to the live store and made available for reading and rental.`}
+          confirmText="Yes, Publish to Store"
+          cancelText="Cancel"
+          loading={processing}
+          onConfirm={executeApprove}
+          onClose={() => setConfirmPublishBook(null)}
+        />
       )}
 
       {/* ── Reject with Feedback Modal ── */}
       {rejectingBook && (
         <Modal
           title="Send Revision Feedback to Author"
+          maxWidth="560px"
           onClose={() => setRejectingBook(null)}
           footer={
-            <>
-              <button type="button" className="btn btn-soft" onClick={() => setRejectingBook(null)}>
+            <div style={{ display: "flex", gap: 10, justifyContent: "flex-end", width: "100%" }}>
+              <button
+                type="button"
+                className="btn btn-sm btn-soft"
+                onClick={() => setRejectingBook(null)}
+              >
                 Cancel
               </button>
               <button
                 type="button"
-                className="btn btn-danger"
+                className="btn btn-sm"
+                style={{
+                  background: "#ef4444",
+                  color: "#fff",
+                  fontWeight: 600,
+                  padding: "8px 18px",
+                  borderRadius: "8px",
+                  border: "none",
+                }}
                 disabled={processing}
                 onClick={handleReject}
               >
                 Send Feedback & Reject
               </button>
-            </>
+            </div>
           }
         >
           <div className="field">
-            <label>Notes & Corrections required for the author:</label>
+            <label style={{ fontWeight: 600, marginBottom: 8, display: "block" }}>
+              Notes & Corrections required for the author:
+            </label>
             <textarea
               rows={4}
               value={feedback}
               onChange={(e) => setFeedback(e.target.value)}
-              placeholder="e.g. Please format Chapter 2 headings and review typo on page 4 before we can publish."
+              placeholder="e.g. Please review typos in Chapter 2 and add appropriate headings."
               autoFocus
               required
+              style={{ width: "100%", borderRadius: "8px" }}
             />
           </div>
         </Modal>

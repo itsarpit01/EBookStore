@@ -140,7 +140,7 @@ export default function Wishlist() {
         </div>
       </div>
 
-      {/* Category Filter Tabs */}
+      {/* Category Filter Tabs - All clean with uniform (count) formatting */}
       <div
         style={{
           display: "flex",
@@ -151,6 +151,7 @@ export default function Wishlist() {
         }}
       >
         <button
+          type="button"
           className={`btn btn-sm ${activeTab === "All" ? "btn-primary" : "btn-secondary"}`}
           onClick={() => setActiveTab("All")}
           style={{ borderRadius: 20, padding: "6px 16px", fontWeight: 700 }}
@@ -163,6 +164,7 @@ export default function Wishlist() {
           const isActive = activeTab === cat;
           return (
             <button
+              type="button"
               key={cat}
               className={`btn btn-sm ${isActive ? "btn-primary" : "btn-secondary"}`}
               onClick={() => setActiveTab(cat)}
@@ -170,23 +172,9 @@ export default function Wishlist() {
                 borderRadius: 20,
                 padding: "6px 16px",
                 fontWeight: 600,
-                display: "flex",
-                alignItems: "center",
-                gap: 6,
               }}
             >
-              <span>{cat === "Favorites" ? "⭐" : cat === "Must Read" ? "🔥" : "📁"}</span>
-              <span>{cat}</span>
-              <span
-                style={{
-                  fontSize: "0.72rem",
-                  padding: "1px 6px",
-                  borderRadius: 10,
-                  background: isActive ? "rgba(255,255,255,0.25)" : "var(--soft)",
-                }}
-              >
-                {count}
-              </span>
+              {cat} ({count})
             </button>
           );
         })}
@@ -257,7 +245,7 @@ export default function Wishlist() {
                       b.title.charAt(0)
                     )}
 
-                    {/* Category Tag on Card */}
+                    {/* Category Tag on Card - Clean text only */}
                     <button
                       type="button"
                       onClick={() => setEditingCategoryBook(b)}
@@ -267,7 +255,7 @@ export default function Wishlist() {
                         top: 10,
                         left: 10,
                         zIndex: 4,
-                        background: "rgba(15, 23, 42, 0.8)",
+                        background: "rgba(15, 23, 42, 0.85)",
                         backdropFilter: "blur(6px)",
                         color: "#fff",
                         border: "1px solid rgba(255, 255, 255, 0.2)",
@@ -276,13 +264,9 @@ export default function Wishlist() {
                         fontSize: "0.72rem",
                         fontWeight: 700,
                         cursor: "pointer",
-                        display: "flex",
-                        alignItems: "center",
-                        gap: 5,
                       }}
                     >
-                      <span>📁 {b.wishlistCategory}</span>
-                      <span style={{ opacity: 0.7, fontSize: "0.65rem" }}>✏️</span>
+                      {b.wishlistCategory}
                     </button>
                   </div>
 
@@ -318,7 +302,7 @@ export default function Wishlist() {
                     }}
                   >
                     {isLifetime
-                      ? "✓ Lifetime Owned"
+                      ? "Lifetime Owned"
                       : isRented
                       ? `Rented till ${formatDate(ownership.expiresAt)}`
                       : "Rent / Buy"}

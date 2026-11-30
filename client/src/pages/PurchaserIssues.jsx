@@ -46,7 +46,6 @@ export default function PurchaserIssues() {
       toast.success(
         `"${returnTarget.book?.title || 'Book'}" returned early. 1 rental slot has been freed up in your plan.`
       );
-      // Real-time signal: sidebar quota and dashboard refresh instantly
       window.dispatchEvent(new Event("quota-updated"));
       setReturnTarget(null);
       load();
@@ -98,15 +97,12 @@ export default function PurchaserIssues() {
     <>
       <div className="page-head">
         <div>
-          <h2>My Library & Purchases</h2>
-          <p>Your purchased e-books and active digital rental plans.</p>
+          <h2>My Library & Subscriptions</h2>
+          <p>Read your unlocked digital e-books and manage rental durations.</p>
         </div>
-        <Link to="/purchaser/books" className="btn">
-          Explore Store
-        </Link>
       </div>
 
-      <div className="tabs">
+      <div className="tabs" style={{ marginBottom: 20 }}>
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -120,14 +116,15 @@ export default function PurchaserIssues() {
       </div>
 
       {loading ? (
-        <p className="empty">Loading your purchases and rentals...</p>
+        <p className="empty">Loading your reading library...</p>
       ) : visible.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "60px 20px" }}>
-          <p style={{ fontSize: "1.1rem", color: "var(--muted)", marginBottom: 16 }}>
-            No rented or purchased books yet.
+        <div className="card" style={{ textAlign: "center", padding: "48px 20px" }}>
+          <h4>No e-books found</h4>
+          <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
+            Explore the store catalog to rent or purchase digital books.
           </p>
-          <Link to="/purchaser/books" className="btn">
-            Browse Store to Rent or Buy
+          <Link to="/purchaser/books" className="btn btn-primary btn-sm" style={{ marginTop: 14 }}>
+            Explore Store Catalog
           </Link>
         </div>
       ) : (
@@ -137,22 +134,25 @@ export default function PurchaserIssues() {
               <tr>
                 <th>Book Title</th>
                 <th>Access Plan</th>
-                <th>Acquired On</th>
-                <th>Valid Until</th>
+                <th>Unlocked On</th>
+                <th>Access Valid Till</th>
                 <th>Status</th>
-                <th style={{ textAlign: "right" }}>Action</th>
+                <th style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {visible.map((i) => {
+                const bookId = i.book?._id || i.book;
                 const isLifetime = i.digitalPlan === "lifetime";
                 const isActiveRental = i.status === "issued" && !isLifetime;
 
                 return (
                   <tr key={i._id}>
                     <td>
-                      <div style={{ fontWeight: 600 }}>{i.book?.title || "Book"}</div>
-                      <span className="cell-sub">{i.book?.author}</span>
+                      <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                        {i.book?.title || i.title || "Untitled Book"}
+                      </div>
+                      <span className="cell-sub">{i.book?.author || i.author}</span>
                     </td>
 
                     <td>
@@ -185,29 +185,40 @@ export default function PurchaserIssues() {
                     <td>{statusBadge(i)}</td>
 
                     <td style={{ textAlign: "right" }}>
-                      {isActiveRental ? (
-                        <button
-                          type="button"
-                          className="btn btn-sm btn-soft"
-                          onClick={() => setReturnTarget(i)}
-                          title="Return early to free up a rental slot in your plan"
-                          style={{
-                            fontSize: "0.78rem",
-                            padding: "4px 10px",
-                            fontWeight: 600,
-                          }}
-                        >
-                          Return Early
-                        </button>
-                      ) : isLifetime ? (
-                        <span style={{ fontSize: "0.78rem", color: "var(--muted)", fontWeight: 500 }}>
-                          Permanent
-                        </span>
-                      ) : (
-                        <span style={{ fontSize: "0.78rem", color: "var(--muted)", fontWeight: 500 }}>
-                          Closed
-                        </span>
-                      )}
+                      <div style={{ display: "inline-flex", gap: 8, alignItems: "center" }}>
+                        {i.status === "issued" && bookId && (
+                          <Link
+                            to={`/read/${bookId}`}
+                            className="btn btn-sm"
+                            style={{
+                              background: "#C8FF3D",
+                              color: "#120b29",
+                              fontWeight: 700,
+                              textDecoration: "none",
+                              padding: "4px 12px",
+                              fontSize: "0.78rem",
+                            }}
+                          >
+                            Read Now
+                          </Link>
+                        )}
+
+                        {isActiveRental && (
+                          <button
+                            type="button"
+                            className="btn btn-sm btn-soft"
+                            onClick={() => setReturnTarget(i)}
+                            title="Return early to free up a rental slot in your plan"
+                            style={{
+                              fontSize: "0.78rem",
+                              padding: "4px 10px",
+                              fontWeight: 600,
+                            }}
+                          >
+                            Return Early
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 );
@@ -220,13 +231,14 @@ export default function PurchaserIssues() {
       {/* Confirmation Modal for Returning Early */}
       {returnTarget && (
         <ConfirmModal
-          title="Return Rental Early"
-          message={`Are you sure you want to return "${returnTarget.book?.title || 'this book'}" early? This will end your active rental and immediately free up 1 rental slot in your plan so you can rent other titles. Note: Rental fee is non-refundable.`}
-          confirmText="Return & Free Slot"
+          title="Return E-Book Early?"
+          message={`Are you sure you want to return "${returnTarget.book?.title || 'this book'}" early? Your rental will end immediately, and 1 book slot will be restored in your reading plan.`}
+          confirmText="Yes, Return Early"
           cancelText="Keep Reading"
+          danger={false}
           loading={returning}
-          onClose={() => setReturnTarget(null)}
           onConfirm={handleReturnEarly}
+          onClose={() => setReturnTarget(null)}
         />
       )}
     </>

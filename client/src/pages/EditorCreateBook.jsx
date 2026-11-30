@@ -383,7 +383,7 @@ export default function EditorCreateBook() {
               }}
               onClick={() => setShowSubmitModal(true)}
             >
-              Send for Review 🚀
+              Send for Review 
             </button>
           )}
         </div>
@@ -403,7 +403,7 @@ export default function EditorCreateBook() {
             gap: 10,
           }}
         >
-          <span style={{ fontSize: "1.1rem" }}>⚠️</span>
+          <span style={{ fontSize: "1.1rem" }}></span>
           <div>
             <strong>Admin Feedback / Revision Request:</strong> {rejectionFeedback}
           </div>

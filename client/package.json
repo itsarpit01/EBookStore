@@ -17,6 +17,7 @@
     "react-dropzone": "^20.1.4",
     "react-easy-crop": "^6.2.4",
     "react-router-dom": "^7.18.4",
+    "recharts": "^3.11.3",
     "zod": "^4.6.6"
   },
   "devDependencies": {

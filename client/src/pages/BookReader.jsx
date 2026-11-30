@@ -15,11 +15,14 @@ export default function BookReader() {
   const [readerTheme, setReaderTheme] = useState("sepia"); // 'light', 'sepia', 'dark'
   const [page, setPage] = useState(1);
 
-  useEffect(() => {
+   useEffect(() => {
     const fetchBook = async () => {
       try {
         const res = await api.get(`/books/${id}`);
         setBook(res.data);
+
+        // Record real reading log for the author's analytics
+        api.post(`/books/${id}/read-log`, { pagesRead: 1 }).catch(() => {});
       } catch (err) {
         toast.error(getErrorMessage(err));
       } finally {

@@ -49,7 +49,8 @@ export const getIssues = async (req, res) => {
  */
 export const getMyIssues = async (req, res) => {
   try {
-    const issues = await Issue.find({ member: req.user._id })
+    const userId = req.user?.id || req.user?._id;
+    const issues = await Issue.find({ member: userId })
       .populate("book", "title author coverImage rentalPlans")
       .sort({ createdAt: -1 });
 
@@ -67,6 +68,7 @@ export const getMyIssues = async (req, res) => {
  */
 export const returnBook = async (req, res) => {
   try {
+    const userId = req.user?.id || req.user?._id;
     const issue = await Issue.findById(req.params.id);
     if (!issue) {
       return res.status(404).json({ message: "Reading record not found" });
@@ -75,7 +77,7 @@ export const returnBook = async (req, res) => {
     // Authorization: Member themselves or a librarian
     if (
       req.user.role !== "librarian" &&
-      issue.member.toString() !== req.user._id.toString()
+      issue.member.toString() !== String(userId)
     ) {
       return res.status(403).json({ message: "Not authorized to return this book" });
     }

@@ -450,3 +450,22 @@ export const getMyDigitalShelf = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+// POST /api/books/:id/read-log
+export const logBookRead = async (req, res) => {
+  try {
+    const book = await Book.findById(req.params.id);
+    if (!book) return res.status(404).json({ message: "Book not found" });
+
+    book.readerLogs = book.readerLogs || [];
+    book.readerLogs.push({
+      reader: req.user.id || req.user._id,
+      date: new Date(),
+      pagesRead: req.body.pagesRead || 1,
+      durationMinutes: 5,
+    });
+    await book.save();
+    res.json({ message: "Reading logged successfully" });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+};

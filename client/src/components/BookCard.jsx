@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { SERVER_URL } from "../api/axios";
 import { isInWishlist } from "../utils/wishlistStorage";
 import WishlistCategoryModal from "./WishlistCategoryModal";
@@ -116,7 +117,7 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
               </span>
             )}
             {isUnlocked ? (
-              <span className="badge badge-success">✓ In Your Library</span>
+              <span className="badge badge-success">In Your Library</span>
             ) : (
               <span className="badge" style={{ background: "var(--soft-2)", color: "var(--muted)" }}>
                 Store Available
@@ -140,22 +141,23 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
         {/* Bottom Actions */}
         <div className="book-actions">
           {isUnlocked ? (
-            <button
-              type="button"
-              disabled
+            <Link
+              to={`/read/${book._id}`}
               className="btn btn-sm"
               style={{
                 width: "100%",
-                fontWeight: 700,
-                color: "#047857",
-                background: "#ecfdf5",
-                border: "1px solid #a7f3d0",
-                cursor: "default",
-                boxShadow: "none",
+                fontWeight: 800,
+                background: "#C8FF3D",
+                color: "#120b29",
+                textAlign: "center",
+                textDecoration: "none",
+                display: "inline-flex",
+                alignItems: "center",
+                justifyContent: "center",
               }}
             >
-              ✓ Purchased / Rented
-            </button>
+              Read Now
+            </Link>
           ) : (
             actions
           )}
