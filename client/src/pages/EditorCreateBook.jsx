@@ -1,13 +1,14 @@
 import { useEffect, useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api, { SERVER_URL } from "../api/axios";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
 import QuillEditor from "../components/QuillEditor";
 import ReaderAnalyticsChart from "../components/ReaderAnalyticsChart";
 import Modal from "../components/Modal";
 import DropZone from "../components/DropZone";
-import { PlusIcon, TrashIcon, EditIcon } from "../components/Icons";
+import { PlusIcon, TrashIcon, EditIcon, CheckIcon } from "../components/Icons";
 
 const PRESET_CATEGORIES = [
   "Fiction & Literature",
@@ -20,9 +21,23 @@ const PRESET_CATEGORIES = [
   "Mystery & Thriller",
 ];
 
+const READER_THEMES = {
+  light: { bg: "#ffffff", text: "#1e293b", paper: "#f8fafc", border: "#e2e8f0" },
+  sepia: { bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1", border: "#e5cfa0" },
+  dark: { bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b", border: "#334155" },
+};
+
+const WORKFLOW_STEPS = [
+  { num: 1, title: "Step 1: Book Details" },
+  { num: 2, title: "Step 2: Write Chapters" },
+  { num: 3, title: "Step 3: Finalize & Preview" },
+  { num: 4, title: "Step 4: Send for Review" },
+];
+
 export default function EditorCreateBook() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const toast = useToast();
 
   const [loading, setLoading] = useState(Boolean(id));
@@ -30,8 +45,8 @@ export default function EditorCreateBook() {
   const [bookId, setBookId] = useState(id || null);
 
   // Book Metadata
-  const [title, setTitle] = useState("Untitled Manuscript");
-  const [author, setAuthor] = useState("");
+  const [title, setTitle] = useState("");
+  const [author, setAuthor] = useState(user?.name || "");
   const [category, setCategory] = useState("Fiction & Literature");
   const [price, setPrice] = useState("299");
   const [creditPrice, setCreditPrice] = useState("30");
@@ -51,31 +66,54 @@ export default function EditorCreateBook() {
   ]);
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
 
-  // Modals
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
+  // Flow & Step Modals (New book starts directly at Step 1 Popup)
+  const [detailsCompleted, setDetailsCompleted] = useState(Boolean(id));
+  const [showSettingsModal, setShowSettingsModal] = useState(!id);
+  const [showFinalizeModal, setShowFinalizeModal] = useState(false);
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
+
+  // Step 3 Reader-Side Preview State
+  const [previewPage, setPreviewPage] = useState(1);
+  const [previewFontSize, setPreviewFontSize] = useState(18);
+  const [previewTheme, setPreviewTheme] = useState("sepia");
 
   // Analytics State inside Editor
   const [analyticsData, setAnalyticsData] = useState([]);
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState("week");
 
+  // Sync default pen name once user loads on create
+  useEffect(() => {
+    if (!id && !author && user?.name) {
+      setAuthor(user.name);
+    }
+  }, [id, user?.name, author]);
+
   // Load existing book if editing
   useEffect(() => {
-    if (!id) return;
+    if (!id) {
+      setLoading(false);
+      setBookId(null);
+      setDetailsCompleted(false);
+      setShowSettingsModal(true);
+      return;
+    }
     const loadBook = async () => {
+      setLoading(true);
       try {
         const res = await api.get(`/editor/books/${id}`);
         const b = res.data;
         setBookId(b._id);
         setTitle(b.title || "Untitled Manuscript");
-        setAuthor(b.author || "");
+        setAuthor(b.author || user?.name || "");
         setCategory(b.category || "Fiction & Literature");
-        setPrice(String(b.price || 299));
-        setCreditPrice(String(b.creditPrice || 30));
+        setPrice(String(b.price ?? 299));
+        setCreditPrice(String(b.creditPrice ?? 30));
         setStatus(b.status || "draft");
         setRejectionFeedback(b.rejectionFeedback || "");
         setCoverImage(b.coverImage || "");
+        setDetailsCompleted(true);
+        setShowSettingsModal(false);
         if (b.chapters && b.chapters.length > 0) {
           setChapters(b.chapters);
         }
@@ -87,7 +125,7 @@ export default function EditorCreateBook() {
       }
     };
     loadBook();
-  }, [id, navigate, toast]);
+  }, [id, navigate, toast, user?.name]);
 
   // Load analytics when analytics modal opens
   const fetchAnalytics = async (tf = "week") => {
@@ -115,7 +153,6 @@ export default function EditorCreateBook() {
   const handleContentChange = (newHtml) => {
     setChapters((prev) => {
       const updated = [...prev];
-      // Estimate pages: ~250 words per page
       const text = newHtml.replace(/<[^>]*>/g, " ");
       const words = text.trim() ? text.trim().split(/\s+/).length : 0;
       const pages = Math.max(1, Math.ceil(words / 250));
@@ -154,7 +191,7 @@ export default function EditorCreateBook() {
 
   const handleDeleteChapter = (indexToDelete) => {
     if (chapters.length <= 1) {
-      toast.warning("A book must have at least one chapter.");
+      toast.info("A book must have at least one chapter.");
       return;
     }
     const updated = chapters
@@ -178,45 +215,116 @@ export default function EditorCreateBook() {
     return chapters.reduce((sum, ch) => sum + (ch.pagesCount || 1), 0);
   }, [chapters]);
 
-  // Save Draft to Backend
-  const handleSaveDraft = async () => {
-    setSaving(true);
-    try {
+  // Core helper: Persist draft + optional cover image cleanly
+  const persistManuscript = async ({ redirectIfNew = true } = {}) => {
+    const cleanTitle = title.trim() || "Untitled Manuscript";
+    const cleanAuthor = author.trim() || user?.name || "Author";
+
+    if (!bookId) {
       const formData = new FormData();
-      formData.append("title", title);
-      formData.append("author", author);
+      formData.append("title", cleanTitle);
+      formData.append("author", cleanAuthor);
       formData.append("category", category);
       formData.append("price", price);
       formData.append("creditPrice", creditPrice);
-      formData.append("chapters", JSON.stringify(chapters));
       if (coverFile) {
         formData.append("coverImage", coverFile);
       }
 
-      if (bookId) {
-        await api.put(`/editor/books/${bookId}`, {
-          title,
-          author,
-          category,
-          price,
-          creditPrice,
-          chapters,
-        });
-        toast.success("Draft saved successfully");
-      } else {
-        const res = await api.post("/editor/books", {
-          title,
-          author,
-          category,
-          price,
-          creditPrice,
-        });
-        setBookId(res.data._id);
-        // Save initial chapters
-        await api.put(`/editor/books/${res.data._id}`, { chapters });
-        toast.success("Manuscript created & draft saved");
-        navigate(`/editor/books/${res.data._id}`, { replace: true });
+      const createRes = await api.post("/editor/books", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      const created = createRes.data;
+      setBookId(created._id);
+      if (created.coverImage) setCoverImage(created.coverImage);
+      setCoverFile(null);
+
+      await api.put(`/editor/books/${created._id}`, {
+        title: cleanTitle,
+        author: cleanAuthor,
+        category,
+        price,
+        creditPrice,
+        chapters,
+      });
+
+      if (redirectIfNew) {
+        navigate(`/editor/books/${created._id}`, { replace: true });
       }
+      return created._id;
+    }
+
+    await api.put(`/editor/books/${bookId}`, {
+      title: cleanTitle,
+      author: cleanAuthor,
+      category,
+      price,
+      creditPrice,
+      chapters,
+    });
+
+    if (coverFile) {
+      const imgData = new FormData();
+      imgData.append("coverImage", coverFile);
+      const imgRes = await api.put(`/editor/books/${bookId}`, imgData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      if (imgRes.data?.book?.coverImage) {
+        setCoverImage(imgRes.data.book.coverImage);
+      }
+      setCoverFile(null);
+    }
+
+    return bookId;
+  };
+
+  // Step 1 Submit -> Validate details, create/update draft, then move to Step 2
+  const handleCompleteStep1Details = async () => {
+    if (!title.trim()) {
+      toast.error("Please enter a Book Title before continuing.");
+      return;
+    }
+    if (!author.trim()) {
+      toast.error("Please enter Author / Pen Name before continuing.");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await persistManuscript({ redirectIfNew: true });
+      setDetailsCompleted(true);
+      setShowSettingsModal(false);
+      toast.success(
+        bookId
+          ? "Step 1 complete: Book details updated."
+          : "Step 1 complete: Book initialized! Now write your chapters in Step 2."
+      );
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Failed to save book details"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleCloseStep1Modal = () => {
+    if (!detailsCompleted && !bookId) {
+      navigate("/editor");
+      return;
+    }
+    setShowSettingsModal(false);
+  };
+
+  // Step 2: Save Draft Manually
+  const handleSaveDraft = async () => {
+    if (!title.trim()) {
+      setShowSettingsModal(true);
+      toast.error("Please enter Book Title in Step 1 first.");
+      return;
+    }
+    setSaving(true);
+    try {
+      await persistManuscript({ redirectIfNew: true });
+      toast.success("Draft saved successfully");
     } catch (err) {
       toast.error(getErrorMessage(err, "Failed to save draft"));
     } finally {
@@ -224,23 +332,40 @@ export default function EditorCreateBook() {
     }
   };
 
-  // Send For Review to Admin
+  // Step 3: Open Finalize & Reader-Side Preview
+  const handleOpenFinalizePreview = async () => {
+    if (!title.trim()) {
+      setShowSettingsModal(true);
+      toast.error("Please complete Step 1: Book Details first.");
+      return;
+    }
+
+    if (!isReadOnly) {
+      setSaving(true);
+      try {
+        await persistManuscript({ redirectIfNew: true });
+      } catch (err) {
+        toast.error(getErrorMessage(err, "Could not auto-save draft before preview"));
+        setSaving(false);
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+
+    setPreviewPage(1);
+    setShowFinalizeModal(true);
+  };
+
+  // Step 4: Confirm & Send For Review to Admin
   const handleConfirmSubmitForReview = async () => {
     setShowSubmitModal(false);
     setSaving(true);
     try {
-      if (!bookId) {
-        const res = await api.post("/editor/books", { title, author, category, price, creditPrice });
-        setBookId(res.data._id);
-        await api.put(`/editor/books/${res.data._id}`, { chapters });
-        await api.patch(`/editor/books/${res.data._id}/submit`);
-      } else {
-        await api.put(`/editor/books/${bookId}`, { title, author, category, price, creditPrice, chapters });
-        await api.patch(`/editor/books/${bookId}/submit`);
-      }
-
+      const targetId = await persistManuscript({ redirectIfNew: false });
+      await api.patch(`/editor/books/${targetId}/submit`);
       setStatus("submitted");
-      toast.success("Manuscript submitted to Admin for review!");
+      toast.success("Step 4 complete: Manuscript submitted to Admin for review!");
     } catch (err) {
       toast.error(getErrorMessage(err, "Failed to submit for review"));
     } finally {
@@ -254,8 +379,91 @@ export default function EditorCreateBook() {
 
   const isReadOnly = status === "submitted" || status === "published";
 
+  // Calculate active Step Number (1 to 4) for top stepper
+  const activeStepNumber = isReadOnly
+    ? 4
+    : showSubmitModal
+    ? 4
+    : showFinalizeModal
+    ? 3
+    : showSettingsModal || !detailsCompleted
+    ? 1
+    : 2;
+
+  const activePreviewChapter = chapters[previewPage - 1] || chapters[0];
+  const currentReaderTheme = READER_THEMES[previewTheme] || READER_THEMES.sepia;
+
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 100px)", minHeight: "680px" }}>
+      {/* ── Numbered 4-Step Flow Indicator ── */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "10px 16px",
+          marginBottom: 10,
+          background: "var(--surface)",
+          border: "1px solid var(--border)",
+          borderRadius: 12,
+          overflowX: "auto",
+        }}
+      >
+        {WORKFLOW_STEPS.map((step, idx) => {
+          const isCurrent = activeStepNumber === step.num;
+          const isCompleted = activeStepNumber > step.num || (status === "published" && step.num === 4);
+
+          return (
+            <div key={step.num} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (step.num === 1 && !isReadOnly) setShowSettingsModal(true);
+                  if (step.num === 2 && detailsCompleted) {
+                    setShowSettingsModal(false);
+                    setShowFinalizeModal(false);
+                    setShowSubmitModal(false);
+                  }
+                  if (step.num === 3 && detailsCompleted) handleOpenFinalizePreview();
+                }}
+                style={{
+                  display: "inline-flex",
+                  alignItems: "center",
+                  gap: 6,
+                  padding: "6px 12px",
+                  borderRadius: 999,
+                  fontSize: "0.76rem",
+                  fontWeight: 700,
+                  cursor: step.num <= 3 && detailsCompleted ? "pointer" : "default",
+                  border: isCurrent
+                    ? "1px solid #0284c7"
+                    : isCompleted
+                    ? "1px solid #a7f3d0"
+                    : "1px solid var(--border)",
+                  background: isCurrent
+                    ? "#e0f2fe"
+                    : isCompleted
+                    ? "#ecfdf5"
+                    : "var(--soft-2)",
+                  color: isCurrent
+                    ? "#0369a1"
+                    : isCompleted
+                    ? "#065f46"
+                    : "var(--muted)",
+                  transition: "all 0.15s ease",
+                }}
+              >
+                {isCompleted ? <CheckIcon size={13} /> : null}
+                <span>{step.title}</span>
+              </button>
+              {idx < WORKFLOW_STEPS.length - 1 && (
+                <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>→</span>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
       {/* ── Top Bar / Studio Header ── */}
       <div
         style={{
@@ -288,7 +496,7 @@ export default function EditorCreateBook() {
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Book Title..."
               style={{
-                fontSize: "1.2rem",
+                fontSize: "1.15rem",
                 fontWeight: 800,
                 border: "none",
                 background: "transparent",
@@ -331,12 +539,12 @@ export default function EditorCreateBook() {
               ? "Under Review"
               : status === "rejected"
               ? "Changes Requested"
-              : "Draft Mode"}
+              : "Saved as Draft"}
           </span>
         </div>
 
         {/* Action Controls */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           {/* Reader Analytics Graph Button */}
           <button
             type="button"
@@ -352,17 +560,19 @@ export default function EditorCreateBook() {
             Reader Graph
           </button>
 
-          {/* Book Metadata Settings */}
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={() => setShowSettingsModal(true)}
-            style={{ display: "flex", alignItems: "center", gap: 6 }}
-          >
-            <EditIcon size={14} /> Book Details
-          </button>
+          {/* Step 1: Book Metadata Settings */}
+          {!isReadOnly && (
+            <button
+              type="button"
+              className="btn btn-soft btn-sm"
+              onClick={() => setShowSettingsModal(true)}
+              style={{ display: "flex", alignItems: "center", gap: 6 }}
+            >
+              <EditIcon size={14} /> Step 1: Book Details
+            </button>
+          )}
 
-          {/* Save Draft */}
+          {/* Step 2: Save Draft */}
           {!isReadOnly && (
             <button
               type="button"
@@ -374,23 +584,22 @@ export default function EditorCreateBook() {
             </button>
           )}
 
-          {/* Send for Review Button */}
-          {status !== "published" && status !== "submitted" && (
-            <button
-              type="button"
-              className="btn btn-sm"
-              style={{
-                background: "#d1fae5",
-                color: "#065f46",
-                border: "1px solid #a7f3d0",
-                boxShadow: "none",
-                fontWeight: 700,
-              }}
-              onClick={() => setShowSubmitModal(true)}
-            >
-              Send for Review
-            </button>
-          )}
+          {/* Step 3: Finalize & Reader-Side Preview (Mandatory step before Step 4 Submit) */}
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={saving}
+            style={{
+              background: "#d1fae5",
+              color: "#065f46",
+              border: "1px solid #a7f3d0",
+              boxShadow: "none",
+              fontWeight: 700,
+            }}
+            onClick={handleOpenFinalizePreview}
+          >
+            {isReadOnly ? "Preview as Reader" : "Step 3: Finalize & Preview →"}
+          </button>
         </div>
       </div>
 
@@ -436,7 +645,7 @@ export default function EditorCreateBook() {
             }}
           >
             <div style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>
-              Manuscript Stats
+              Step 2 — Manuscript Stats
             </div>
             <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6 }}>
               <div>
@@ -533,7 +742,6 @@ export default function EditorCreateBook() {
 
         {/* Center Canvas: Quill Rich Text Editor */}
         <main style={{ flex: 1, display: "flex", flexDirection: "column", padding: "16px 20px", overflowY: "auto" }}>
-          {/* Chapter Title Bar */}
           <div style={{ marginBottom: 12 }}>
             <input
               type="text"
@@ -554,7 +762,6 @@ export default function EditorCreateBook() {
             />
           </div>
 
-          {/* Quill Rich Text Editor */}
           <QuillEditor
             key={activeChapterIdx}
             value={currentChapter.content}
@@ -564,19 +771,48 @@ export default function EditorCreateBook() {
         </main>
       </div>
 
-      {/* ── Modal: Book Metadata Settings (Cover, Price, Category) ── */}
+      {/* ── STEP 1 MODAL: Book Metadata Settings (Opens FIRST on Create New Book) ── */}
       {showSettingsModal && (
         <Modal
-          title="Manuscript Details & Pricing"
-          onClose={() => setShowSettingsModal(false)}
+          title="Step 1 of 4: Book Details & Pricing"
+          onClose={handleCloseStep1Modal}
           footer={
-            <button type="button" className="btn" onClick={() => setShowSettingsModal(false)}>
-              Save Details
-            </button>
+            <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
+              <button type="button" className="btn btn-soft btn-sm" onClick={handleCloseStep1Modal}>
+                {!detailsCompleted && !bookId ? "Cancel" : "Close"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={saving}
+                onClick={handleCompleteStep1Details}
+              >
+                {saving
+                  ? "Saving..."
+                  : detailsCompleted
+                  ? "Save & Back to Step 2 →"
+                  : "Save & Go to Step 2: Write Chapters →"}
+              </button>
+            </div>
           }
         >
+          <p style={{ fontSize: "0.84rem", color: "var(--muted)", marginBottom: 16 }}>
+            Enter your book title, author pen name, category, and pricing before writing chapters.
+          </p>
+
           <div className="field">
-            <label>Author / Pen Name</label>
+            <label>Book Title *</label>
+            <input
+              type="text"
+              autoFocus
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder="e.g. Neural Horizons: The AI Era"
+            />
+          </div>
+
+          <div className="field">
+            <label>Author / Pen Name *</label>
             <input
               type="text"
               value={author}
@@ -649,6 +885,261 @@ export default function EditorCreateBook() {
         </Modal>
       )}
 
+      {/* ── STEP 3 MODAL: Finalize & Exact Reader-Side Preview ── */}
+      {showFinalizeModal && (
+        <Modal
+          title={
+            isReadOnly
+              ? `Reader Preview: ${title}`
+              : `Step 3 of 4: Finalize & Reader Preview`
+          }
+          maxWidth="920px"
+          onClose={() => setShowFinalizeModal(false)}
+          footer={
+            <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={() => setShowFinalizeModal(false)}
+              >
+                {isReadOnly ? "Close Preview" : "← Back to Step 2: Edit Chapters"}
+              </button>
+
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  style={{
+                    background: "#d1fae5",
+                    color: "#065f46",
+                    border: "1px solid #a7f3d0",
+                    boxShadow: "none",
+                    fontWeight: 700,
+                    padding: "8px 18px",
+                  }}
+                  onClick={() => {
+                    setShowFinalizeModal(false);
+                    setShowSubmitModal(true);
+                  }}
+                >
+                  Proceed to Step 4: Send for Review →
+                </button>
+              )}
+            </div>
+          }
+        >
+          <div
+            style={{
+              borderRadius: 12,
+              overflow: "hidden",
+              border: `1px solid ${currentReaderTheme.border}`,
+              background: currentReaderTheme.bg,
+              color: currentReaderTheme.text,
+              transition: "all 0.2s ease",
+            }}
+          >
+            {/* Exact BookReader Top Control Bar */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "12px 20px",
+                background: currentReaderTheme.paper,
+                borderBottom: `1px solid ${currentReaderTheme.border}`,
+                flexWrap: "wrap",
+                gap: 10,
+              }}
+            >
+              <div>
+                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{title || "Untitled Manuscript"}</div>
+                <div style={{ fontSize: "0.75rem", opacity: 0.75 }}>By {author || user?.name}</div>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFontSize((s) => Math.max(14, s - 2))}
+                  style={{
+                    padding: "4px 9px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    background: currentReaderTheme.bg,
+                    color: currentReaderTheme.text,
+                    border: `1px solid ${currentReaderTheme.border}`,
+                  }}
+                >
+                  A-
+                </button>
+                <span style={{ fontSize: "0.8rem", minWidth: 22, textAlign: "center" }}>{previewFontSize}</span>
+                <button
+                  type="button"
+                  onClick={() => setPreviewFontSize((s) => Math.min(26, s + 2))}
+                  style={{
+                    padding: "4px 9px",
+                    borderRadius: 6,
+                    cursor: "pointer",
+                    background: currentReaderTheme.bg,
+                    color: currentReaderTheme.text,
+                    border: `1px solid ${currentReaderTheme.border}`,
+                  }}
+                >
+                  A+
+                </button>
+
+                <select
+                  value={previewTheme}
+                  onChange={(e) => setPreviewTheme(e.target.value)}
+                  style={{
+                    width: "auto",
+                    padding: "4px 10px",
+                    borderRadius: 6,
+                    background: currentReaderTheme.bg,
+                    color: currentReaderTheme.text,
+                    border: `1px solid ${currentReaderTheme.border}`,
+                  }}
+                >
+                  <option value="light">Light</option>
+                  <option value="sepia">Warm Sepia</option>
+                  <option value="dark">Dark</option>
+                </select>
+              </div>
+            </div>
+
+            {/* Exact BookReader Content Canvas */}
+            <div
+              style={{
+                maxWidth: 740,
+                margin: "0 auto",
+                padding: "32px 24px",
+                minHeight: 300,
+                fontSize: `${previewFontSize}px`,
+                lineHeight: 1.8,
+                fontFamily: "Georgia, serif",
+              }}
+            >
+              <div
+                style={{
+                  opacity: 0.65,
+                  fontSize: "0.82rem",
+                  textTransform: "uppercase",
+                  letterSpacing: "1px",
+                  marginBottom: 10,
+                }}
+              >
+                Chapter {previewPage} of {chapters.length}
+              </div>
+
+              <h2 style={{ marginBottom: 18, fontSize: "1.4em", fontFamily: "inherit" }}>
+                {activePreviewChapter?.title || `Chapter ${previewPage}`}
+              </h2>
+
+              <div
+                dangerouslySetInnerHTML={{
+                  __html: activePreviewChapter?.content || "<p><i>No content written yet.</i></p>",
+                }}
+                style={{ lineHeight: 1.8 }}
+              />
+            </div>
+
+            {/* Exact BookReader Bottom Pagination */}
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                padding: "12px 20px",
+                background: currentReaderTheme.paper,
+                borderTop: `1px solid ${currentReaderTheme.border}`,
+              }}
+            >
+              <button
+                type="button"
+                onClick={() => setPreviewPage((p) => Math.max(1, p - 1))}
+                disabled={previewPage <= 1}
+                className="btn btn-soft btn-sm"
+              >
+                ← Previous Chapter
+              </button>
+
+              <span style={{ fontSize: "0.82rem", opacity: 0.85 }}>
+                Chapter {previewPage} / {chapters.length}
+              </span>
+
+              <button
+                type="button"
+                onClick={() => setPreviewPage((p) => Math.min(chapters.length, p + 1))}
+                disabled={previewPage >= chapters.length}
+                className="btn btn-soft btn-sm"
+              >
+                Next Chapter →
+              </button>
+            </div>
+          </div>
+        </Modal>
+      )}
+
+      {/* ── STEP 4 MODAL: Send for Review Confirmation ── */}
+      {showSubmitModal && (
+        <Modal
+          title="Step 4 of 4: Send Manuscript for Review"
+          onClose={() => setShowSubmitModal(false)}
+          footer={
+            <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={() => {
+                  setShowSubmitModal(false);
+                  setShowFinalizeModal(true);
+                }}
+              >
+                ← Back to Step 3: Preview
+              </button>
+              <button
+                type="button"
+                className="btn btn-sm"
+                disabled={saving}
+                style={{
+                  background: "#d1fae5",
+                  color: "#065f46",
+                  border: "1px solid #a7f3d0",
+                  boxShadow: "none",
+                  fontWeight: 700,
+                }}
+                onClick={handleConfirmSubmitForReview}
+              >
+                {saving ? "Submitting..." : "Confirm & Send for Review"}
+              </button>
+            </div>
+          }
+        >
+          <div
+            style={{
+              padding: "14px 16px",
+              borderRadius: 12,
+              background: "var(--soft-2)",
+              border: "1px solid var(--border)",
+              marginBottom: 14,
+            }}
+          >
+            <div style={{ fontWeight: 800, fontSize: "1rem", color: "var(--text)" }}>{title}</div>
+            <div style={{ fontSize: "0.84rem", color: "var(--muted)", marginTop: 4 }}>
+              By <strong>{author}</strong> • {category} • {chapters.length} Chapter(s) • ~{totalPages} Page(s)
+            </div>
+            <div style={{ fontSize: "0.82rem", color: "var(--primary)", fontWeight: 700, marginTop: 6 }}>
+              ₹{price} Lifetime • {creditPrice} Credits
+            </div>
+          </div>
+
+          <ul style={{ fontSize: "0.85rem", color: "var(--muted)", margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
+            <li>Review ke dauran chapters lock ho jayenge.</li>
+            <li>Admin approve karega toh book seedha Live Store me publish ho jayegi.</li>
+            <li>Agar changes chahiye honge toh feedback ke sath "Changes Needed" tab me aayegi.</li>
+          </ul>
+        </Modal>
+      )}
+
       {/* ── Modal: Reader Analytics Graph (Day / Week / Month) ── */}
       {showAnalyticsModal && (
         <Modal
@@ -665,44 +1156,6 @@ export default function EditorCreateBook() {
             timeframe={analyticsTimeframe}
             onTimeframeChange={handleTimeframeChange}
           />
-        </Modal>
-      )}
-
-      {/* ── Modal: Send for Review Confirmation ── */}
-      {showSubmitModal && (
-        <Modal
-          title="Send Manuscript for Review?"
-          onClose={() => setShowSubmitModal(false)}
-          footer={
-            <>
-              <button type="button" className="btn btn-soft" onClick={() => setShowSubmitModal(false)}>
-                Keep Writing
-              </button>
-              <button
-                type="button"
-                className="btn"
-                style={{
-                  background: "#d1fae5",
-                  color: "#065f46",
-                  border: "1px solid #a7f3d0",
-                  boxShadow: "none",
-                  fontWeight: 700,
-                }}
-                onClick={handleConfirmSubmitForReview}
-              >
-                Yes, Submit to Admin
-              </button>
-            </>
-          }
-        >
-          <p style={{ color: "var(--muted)", lineHeight: 1.6 }}>
-            Aapka manuscript <strong>"{title}"</strong> admin editorial review ke liye bhej diya jayega.
-          </p>
-          <ul style={{ fontSize: "0.85rem", color: "var(--muted)", margin: "12px 0 0", paddingLeft: 20 }}>
-            <li>Review ke dauran chapters lock ho jayenge.</li>
-            <li>Admin approve karega toh book seedha Live Store me publish ho jayegi.</li>
-            <li>Agar changes chahiye honge toh feedback ke sath draft mode me wapas aayegi.</li>
-          </ul>
         </Modal>
       )}
     </div>

@@ -16,6 +16,7 @@ export const getLibrarianStats = async (req, res) => {
     overdueIssues,
   ] = await Promise.all([
     Book.aggregate([
+      { $match: { $or: [{ status: "published" }, { status: { $exists: false } }] } },
       {
         $group: {
           _id: null,
@@ -61,7 +62,6 @@ export const getLibrarianStats = async (req, res) => {
 
 export const getPurchaserStats = async (req, res) => {
   const grouped = await PurchaseRequest.aggregate([
-  
     { $match: { requestedBy: new mongoose.Types.ObjectId(req.user.id) } },
     { $group: { _id: "$status", count: { $sum: 1 } } },
   ]);

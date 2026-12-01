@@ -36,7 +36,12 @@ export const getBooks = async (req, res) => {
   }
 
   const { search, category, author, available, sort, page, limit } = parsed.data;
-  const andConditions = [];
+
+  // Sirf published books hi Inventory Catalog aur Store me show hongi
+  // Draft, submitted aur rejected manuscripts admin ke publish karne tak hidden rahengi
+  const andConditions = [
+    { $or: [{ status: "published" }, { status: { $exists: false } }] },
+  ];
 
   // 1. Search Query (Title, Author, ISBN)
   if (search) {
@@ -87,6 +92,15 @@ export const getBooks = async (req, res) => {
 export const getBookById = async (req, res) => {
   const book = await Book.findById(req.params.id);
   if (!book) return res.status(404).json({ message: "Book not found" });
+
+  const userId = String(req.user?.id || req.user?._id || "");
+  const isOwner = book.createdBy && String(book.createdBy) === userId;
+  const isUnpublished = book.status && book.status !== "published";
+
+  if (isUnpublished && req.user?.role !== "librarian" && !isOwner) {
+    return res.status(403).json({ message: "This book is not published yet." });
+  }
+
   res.json(book);
 };
 
@@ -102,6 +116,8 @@ export const createBook = async (req, res) => {
 
   const bookData = {
     ...req.body,
+    status: "published",
+    publishedAt: new Date(),
     availableCopies: totalCopies || 9999,
     creditPrice: creditPrice || Math.max(1, Math.round((Number(price) || 100) / 10)),
   };
@@ -259,6 +275,10 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
     const book = await Book.findById(bookId);
     if (!book) return res.status(404).json({ message: "Book not found" });
 
+    if (book.status && book.status !== "published") {
+      return res.status(400).json({ message: "Unpublished manuscripts cannot be rented or purchased" });
+    }
+
     if (book.isDiscontinued) {
       return res.status(400).json({ message: "Discontinued books cannot be rented or purchased" });
     }
@@ -275,21 +295,19 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
     }
 
     // ─────────────────────────────────────────────────────────────
-    // ⭐ STRICT DUPLICATE CHECK: 1 User cannot rent or buy twice ⭐
+    // STRICT DUPLICATE CHECK: 1 User cannot rent or buy twice
     // ─────────────────────────────────────────────────────────────
     const existingEntry = user.digitalShelf.find(
       (item) => item.book && item.book.toString() === bookId.toString()
     );
 
     if (existingEntry) {
-      // 1. Agar user ke paas already Lifetime Ownership hai:
       if (existingEntry.plan === "lifetime" || !existingEntry.expiresAt) {
         return res.status(400).json({
           message: "You already own lifetime access to this e-book. You cannot purchase or rent it again.",
         });
       }
 
-      // 2. Agar user ka Rental pass abhi active hai (expire nahi hua):
       if (new Date(existingEntry.expiresAt) > new Date()) {
         const validTill = new Date(existingEntry.expiresAt).toLocaleDateString("en-IN", {
           day: "2-digit",
@@ -315,7 +333,7 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       });
     }
 
-    // 1. Updated Pricing Map: 1 Day = 10, 1 Week = 50, 1 Year = 70, Lifetime = 150
+    // 1. Pricing Map
     const pricingMap = {
       day: { inr: book.rentalPlans?.day?.inr ?? 20, credits: 10, days: 1 },
       week: { inr: book.rentalPlans?.week?.inr ?? 70, credits: 50, days: 7 },
@@ -392,7 +410,7 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       });
     }
 
-    // ⭐ 6. CREATE ORDER LOG IN PurchaseRequest FOR ADMIN AUDIT & REVENUE TRACKING ⭐
+    // 6. CREATE ORDER LOG IN PurchaseRequest FOR ADMIN AUDIT & REVENUE TRACKING
     await PurchaseRequest.create({
       requestedBy: userId,
       book: bookId,
@@ -450,6 +468,7 @@ export const getMyDigitalShelf = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
+
 // POST /api/books/:id/read-log
 export const logBookRead = async (req, res) => {
   try {

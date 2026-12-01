@@ -15,11 +15,12 @@ import LibrarianIssues from "./pages/LibrarianIssues";
 import LibrarianRequests from "./pages/LibrarianRequests";
 import LibrarianUsers from "./pages/LibrarianUsers";
 import LibrarianSupport from "./pages/LibrarianSupport";
-import LibrarianSubmissions from "./pages/LibrarianSubmissions"; // <-- Naya import
+import LibrarianSubmissions from "./pages/LibrarianSubmissions";
 
 // Editor / Author Pages
-import EditorHome from "./pages/EditorHome"; // <-- Naya import
-import EditorCreateBook from "./pages/EditorCreateBook"; // <-- Naya import
+import EditorHome from "./pages/EditorHome";
+import EditorCreateBook from "./pages/EditorCreateBook";
+import EditorManuscripts from "./pages/EditorManuscripts";
 
 // Reader / Purchaser Pages
 import PurchaserHome from "./pages/PurchaserHome";
@@ -75,7 +76,7 @@ export default function App() {
           <Route index element={<EditorHome />} />
           <Route path="create" element={<EditorCreateBook />} />
           <Route path="books/:id" element={<EditorCreateBook />} />
-          <Route path="manuscripts" element={<EditorHome />} />
+          <Route path="manuscripts" element={<EditorManuscripts />} />
           <Route path="profile" element={<Profile />} />
         </Route>
       </Route>

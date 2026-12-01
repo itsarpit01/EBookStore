@@ -7,7 +7,7 @@ import ConfirmModal from "./ConfirmModal";
 import MembershipModal from "./MembershipModal";
 import ThemeToggle from "./ThemeToggle";
 import { getEffectiveTier } from "../utils/membershipConfig";
-import { BookIcon, DashboardIcon, IssueIcon, RequestIcon, LogoutIcon, MenuIcon } from "./Icons";
+import { BookIcon, DashboardIcon, IssueIcon, RequestIcon, LogoutIcon, MenuIcon, PlusIcon } from "./Icons";
 
 function WishlistNavIcon({ size = 18 }) {
   return (
@@ -56,7 +56,6 @@ const NAV_SECTIONS = {
       title: "Author Studio",
       items: [
         { to: "/editor", label: "Studio Dashboard", icon: DashboardIcon, end: true },
-        { to: "/editor/create", label: "Create New Book", icon: BookIcon },
       ],
     },
     {
@@ -173,6 +172,31 @@ export default function AppLayout() {
           </div>
         </div>
 
+        {/* ── Primary CTA Button above Studio Dashboard (Editors only) ── */}
+        {user?.role === "editor" && (
+          <button
+            type="button"
+            className="btn btn-block"
+            onClick={() => {
+              setOpen(false);
+              navigate("/editor/create");
+            }}
+            style={{
+              marginBottom: 14,
+              padding: "11px 16px",
+              borderRadius: 12,
+              fontWeight: 700,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 8,
+            }}
+          >
+            <PlusIcon size={18} />
+            <span>Create New Book</span>
+          </button>
+        )}
+
         <nav className="nav" style={{ flex: 1, overflowY: "auto" }}>
           {sections.map((section, idx) => (
             <div key={idx} style={{ marginBottom: 10 }}>
@@ -237,7 +261,7 @@ export default function AppLayout() {
                           tier.tier === "ultimate"
                             ? "#f59e0b"
                             : tier.tier === "premium"
-                            ? "#6366f1"
+                            ? "#0ea5e9"
                             : "var(--primary)",
                       }}
                     />
@@ -280,7 +304,7 @@ export default function AppLayout() {
                         ? "linear-gradient(90deg, #f59e0b, #d97706)"
                         : activeRentalsCount >= tier.maxBooks
                         ? "var(--danger)"
-                        : "linear-gradient(90deg, var(--primary), #8b5cf6)",
+                        : "linear-gradient(90deg, var(--primary), #0d9488)",
                     borderRadius: 99,
                     transition: "width 0.3s ease",
                   }}
@@ -332,7 +356,6 @@ export default function AppLayout() {
             <ThemeToggle />
 
             {/* LIVE CREDITS PILL (Sirf Readers ke liye) */}
-            {/* LIVE CREDITS PILL (Clean SVG Vector) */}
             {user?.role === "purchaser" && (
               <div
                 title="Your available digital reading credits"
@@ -369,7 +392,7 @@ export default function AppLayout() {
               </div>
             )}
 
-            {/* PASS UPGRADE PILL (No .btn class conflict - Multi-Theme Safe) */}
+            {/* PASS UPGRADE PILL */}
             {user?.role === "purchaser" && (
               <button
                 type="button"
@@ -388,7 +411,7 @@ export default function AppLayout() {
                     tier.tier === "ultimate"
                       ? "linear-gradient(135deg, #f59e0b, #d97706)"
                       : tier.tier === "premium"
-                      ? "linear-gradient(135deg, #6366f1, #8b5cf6)"
+                      ? "linear-gradient(135deg, #0284c7, #0d9488)"
                       : "var(--soft-2)",
                   color:
                     tier.tier === "ultimate" || tier.tier === "premium"
@@ -399,7 +422,6 @@ export default function AppLayout() {
                 onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--primary)")}
                 onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
               >
-                {/* Clean Star Badge SVG */}
                 <svg
                   width="13"
                   height="13"
@@ -484,14 +506,12 @@ export default function AppLayout() {
                       style={{
                         marginTop: 6,
                         background:
-                          user?.role === "librarian"
-                            ? "var(--primary)"
-                            : user?.role === "editor"
-                            ? "#2D1B69"
+                          user?.role === "librarian" || user?.role === "editor"
+                            ? "#0284c7"
                             : "var(--soft)",
                         color:
                           user?.role === "librarian" || user?.role === "editor"
-                            ? "#C8FF3D"
+                            ? "#ffffff"
                             : "var(--primary)",
                       }}
                     >

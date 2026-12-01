@@ -46,27 +46,12 @@ export default function EditorHome() {
 
   return (
     <>
-      {/* ── Studio Header ── */}
+      {/* ── Studio Header (Clean — Primary CTA ab Sidebar ke top par hai) ── */}
       <div className="page-head">
         <div>
           <h2>Author & Publishing Studio</h2>
           <p>Write, manage chapters, track readers, and submit your books for publishing.</p>
         </div>
-        <Link
-          to="/editor/create"
-          className="btn"
-          style={{
-            background: "#0284c7",
-            color: "#ffffff",
-            fontWeight: 700,
-            border: "1px solid #0369a1",
-            display: "inline-flex",
-            alignItems: "center",
-            gap: 6,
-          }}
-        >
-          <PlusIcon size={18} /> Create New Book
-        </Link>
       </div>
 
       {/* ── Quick Stat Cards ── */}
@@ -130,10 +115,17 @@ export default function EditorHome() {
         />
       </div>
 
-      {/* ── Manuscripts List ── */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
-        <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800 }}>My Manuscripts & Books</h3>
-        <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>{manuscripts.length} book(s) authored</span>
+      {/* ── Recent Manuscripts Summary ── */}
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
+        <div>
+          <h3 style={{ margin: 0, fontSize: "1.1rem", fontWeight: 800 }}>Recent Manuscripts & Books</h3>
+          <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>{manuscripts.length} book(s) authored</span>
+        </div>
+        {manuscripts.length > 0 && (
+          <Link to="/editor/manuscripts" className="btn btn-sm btn-soft">
+            View & Filter All in My Manuscripts →
+          </Link>
+        )}
       </div>
 
       {loading ? (
@@ -157,7 +149,7 @@ export default function EditorHome() {
           </div>
           <h4 style={{ margin: "0 0 6px" }}>No books written yet</h4>
           <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginBottom: 16 }}>
-            Start your authoring journey today by creating your first e-book manuscript.
+            Start your authoring journey today by clicking "Create New Book" in the sidebar.
           </p>
           <Link to="/editor/create" className="btn">
             <PlusIcon size={16} /> Write First Book
@@ -177,7 +169,7 @@ export default function EditorHome() {
               </tr>
             </thead>
             <tbody>
-              {manuscripts.map((b) => (
+              {manuscripts.slice(0, 5).map((b) => (
                 <tr key={b._id}>
                   <td>
                     <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{b.title}</div>
@@ -220,7 +212,7 @@ export default function EditorHome() {
                         ? "Under Review"
                         : b.status === "rejected"
                         ? "Changes Needed"
-                        : "Draft"}
+                        : "Saved as Draft"}
                     </span>
                   </td>
                   <td style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
@@ -232,7 +224,7 @@ export default function EditorHome() {
                       onClick={() => navigate(`/editor/books/${b._id}`)}
                       style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
                     >
-                      <EditIcon size={14} /> Continue Writing
+                      <EditIcon size={14} /> {b.status === "published" || b.status === "submitted" ? "View Manuscript" : "Continue Writing"}
                     </button>
                   </td>
                 </tr>

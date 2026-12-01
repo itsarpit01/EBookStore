@@ -10,26 +10,25 @@ import {
   Cell,
 } from "recharts";
 
-// Custom Sleek Tooltip matching ReadHub Dark/Neon Theme
 function CustomTooltip({ active, payload, label }) {
   if (active && payload && payload.length) {
     const item = payload[0].payload;
     return (
       <div
         style={{
-          background: "#120b29",
-          color: "#ffffff",
+          background: "#0f172a",
+          color: "#f8fafc",
           padding: "8px 14px",
           borderRadius: 10,
           fontSize: "0.78rem",
-          fontWeight: 700,
-          boxShadow: "0 8px 24px rgba(0, 0, 0, 0.4)",
-          border: "1px solid #C8FF3D",
+          fontWeight: 600,
+          boxShadow: "0 8px 24px rgba(15, 23, 42, 0.3)",
+          border: "1px solid #34d399",
           pointerEvents: "none",
         }}
       >
-        <div style={{ color: "#a5b4fc", fontSize: "0.72rem", marginBottom: 2 }}>{label}</div>
-        <div style={{ color: "#C8FF3D", fontSize: "0.88rem" }}>
+        <div style={{ color: "#bae6fd", fontSize: "0.72rem", marginBottom: 2 }}>{label}</div>
+        <div style={{ color: "#34d399", fontSize: "0.88rem", fontWeight: 700 }}>
           {item.readers} Active Reader{item.readers === 1 ? "" : "s"}
         </div>
         <div style={{ color: "#cbd5e1", fontSize: "0.72rem", marginTop: 2 }}>
@@ -58,7 +57,6 @@ export default function ReaderAnalyticsChart({
         boxShadow: "var(--shadow-sm)",
       }}
     >
-      {/* ── Chart Header with Timeframe Pills ── */}
       <div
         style={{
           display: "flex",
@@ -78,7 +76,6 @@ export default function ReaderAnalyticsChart({
           </p>
         </div>
 
-        {/* Timeframe Selector Pills */}
         <div
           style={{
             display: "flex",
@@ -101,8 +98,8 @@ export default function ReaderAnalyticsChart({
                 fontSize: "0.78rem",
                 fontWeight: 700,
                 cursor: "pointer",
-                background: timeframe === t ? "#2D1B69" : "transparent",
-                color: timeframe === t ? "#C8FF3D" : "var(--muted)",
+                background: timeframe === t ? "#0284c7" : "transparent",
+                color: timeframe === t ? "#ffffff" : "var(--muted)",
                 transition: "all 0.15s ease",
               }}
             >
@@ -112,36 +109,30 @@ export default function ReaderAnalyticsChart({
         </div>
       </div>
 
-      {/* ── Recharts Bar Chart Container ── */}
       <div style={{ width: "100%", height: 230 }}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart
-            data={data}
-            margin={{ top: 20, right: 10, left: -22, bottom: 0 }}
-          >
+          <BarChart data={data} margin={{ top: 20, right: 10, left: -22, bottom: 0 }}>
             <defs>
-              {/* Default Violet / Indigo Gradient */}
+              {/* Soft Ocean Blue Default Gradient */}
               <linearGradient id="rechartsBarGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#6366f1" stopOpacity={0.9} />
-                <stop offset="100%" stopColor="#2D1B69" stopOpacity={1} />
+                <stop offset="0%" stopColor="#38bdf8" stopOpacity={0.95} />
+                <stop offset="100%" stopColor="#0284c7" stopOpacity={1} />
               </linearGradient>
 
-              {/* Active Hover Neon Lime Gradient */}
+              {/* Soft Mint Hover Gradient */}
               <linearGradient id="rechartsActiveGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#C8FF3D" stopOpacity={1} />
-                <stop offset="100%" stopColor="#a3e635" stopOpacity={0.95} />
+                <stop offset="0%" stopColor="#34d399" stopOpacity={1} />
+                <stop offset="100%" stopColor="#10b981" stopOpacity={0.95} />
               </linearGradient>
             </defs>
 
-            {/* Subtle horizontal grid lines */}
             <CartesianGrid
               strokeDasharray="3 3"
               vertical={false}
               stroke="var(--border)"
-              opacity={0.5}
+              opacity={0.6}
             />
 
-            {/* X-Axis (Days / Time labels) */}
             <XAxis
               dataKey="label"
               stroke="var(--muted)"
@@ -151,7 +142,6 @@ export default function ReaderAnalyticsChart({
               axisLine={{ stroke: "var(--border)", opacity: 0.6 }}
             />
 
-            {/* Y-Axis (Reader counts) */}
             <YAxis
               stroke="var(--muted)"
               fontSize={11}
@@ -161,19 +151,12 @@ export default function ReaderAnalyticsChart({
               domain={[0, "auto"]}
             />
 
-            {/* Custom Tooltip */}
             <Tooltip
               content={<CustomTooltip />}
-              cursor={{ fill: "rgba(99, 102, 241, 0.08)", radius: 8 }}
+              cursor={{ fill: "rgba(2, 132, 199, 0.06)", radius: 8 }}
             />
 
-            {/* Bar with Rounded Top Pills */}
-            <Bar
-              dataKey="readers"
-              radius={[8, 8, 2, 2]}
-              maxBarSize={40}
-              animationDuration={800}
-            >
+            <Bar dataKey="readers" radius={[8, 8, 2, 2]} maxBarSize={40} animationDuration={800}>
               {data.map((_, index) => (
                 <Cell
                   key={`cell-${index}`}
