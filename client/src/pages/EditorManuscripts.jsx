@@ -133,7 +133,7 @@ export default function EditorManuscripts() {
                 key={b._id}
                 className="card"
                 style={{
-                  padding: "18px 20px",
+                  padding: "16px 20px",
                   display: "flex",
                   justifyContent: "space-between",
                   alignItems: "center",
@@ -141,33 +141,36 @@ export default function EditorManuscripts() {
                   flexWrap: "wrap",
                 }}
               >
-                {/* Left: Cover + Full Book Details */}
-                <div style={{ display: "flex", gap: 16, alignItems: "flex-start", flex: "1 1 420px", minWidth: 0 }}>
+                {/* Left: Circular Profile-Style Avatar + Full Book Details */}
+                <div style={{ display: "flex", gap: 14, alignItems: "center", flex: "1 1 420px", minWidth: 0 }}>
                   {b.coverImage ? (
                     <img
                       src={b.coverImage.startsWith("http") ? b.coverImage : `${SERVER_URL}${b.coverImage}`}
                       alt={b.title}
                       style={{
-                        width: 68,
-                        height: 92,
+                        width: 46,
+                        height: 46,
                         objectFit: "cover",
-                        borderRadius: 10,
+                        borderRadius: "50%",
                         border: "1px solid var(--border)",
+                        boxShadow: "0 2px 6px rgba(2, 132, 199, 0.18)",
                         flexShrink: 0,
                       }}
                     />
                   ) : (
                     <div
                       style={{
-                        width: 68,
-                        height: 92,
-                        borderRadius: 10,
-                        background: "linear-gradient(135deg, #0f172a 0%, #0369a1 60%, #0d9488 100%)",
-                        color: "#a7f3d0",
+                        width: 46,
+                        height: 46,
+                        borderRadius: "50%",
+                        background: "linear-gradient(135deg, #0284c7, #0d9488)",
+                        color: "#ffffff",
+                        border: "1px solid rgba(255, 255, 255, 0.25)",
+                        boxShadow: "0 2px 6px rgba(2, 132, 199, 0.2)",
                         display: "flex",
                         alignItems: "center",
                         justifyContent: "center",
-                        fontSize: "1.6rem",
+                        fontSize: "1.05rem",
                         fontWeight: 800,
                         flexShrink: 0,
                       }}
@@ -178,7 +181,7 @@ export default function EditorManuscripts() {
 
                   <div style={{ minWidth: 0, flex: 1 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginBottom: 4 }}>
-                      <h3 style={{ margin: 0, fontSize: "1.08rem", fontWeight: 800, color: "var(--text)" }}>
+                      <h3 style={{ margin: 0, fontSize: "1.05rem", fontWeight: 800, color: "var(--text)" }}>
                         {b.title}
                       </h3>
                       <span
@@ -193,7 +196,7 @@ export default function EditorManuscripts() {
                       </span>
                     </div>
 
-                    <div style={{ fontSize: "0.84rem", color: "var(--muted)", marginBottom: 8 }}>
+                    <div style={{ fontSize: "0.84rem", color: "var(--muted)", marginBottom: 6 }}>
                       By <strong style={{ color: "var(--text)" }}>{b.author || user?.name}</strong> •{" "}
                       <span>{b.category || "General"}</span> •{" "}
                       <span style={{ fontFamily: "monospace", fontSize: "0.78rem" }}>{b.isbn}</span>
