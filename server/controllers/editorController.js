@@ -36,7 +36,7 @@ export const createManuscript = async (req, res) => {
       availableCopies: 9999,
       createdBy: userId,
       status: "draft",
-      coverImage: req.file ? `/uploads/${req.file.filename}` : "",
+      coverImage: req.file ? `/uploads/books/${req.file.filename}` : "",
       chapters: [
         {
           chapterNumber: 1,
@@ -98,11 +98,21 @@ export const updateManuscript = async (req, res) => {
     if (category) book.category = category.trim();
     if (price !== undefined) book.price = Number(price);
     if (creditPrice !== undefined) book.creditPrice = Number(creditPrice);
-    if (chapters && Array.isArray(chapters)) {
-      book.chapters = chapters;
+
+    let parsedChapters = chapters;
+    if (typeof chapters === "string") {
+      try {
+        parsedChapters = JSON.parse(chapters);
+      } catch {
+        parsedChapters = null;
+      }
     }
+    if (parsedChapters && Array.isArray(parsedChapters)) {
+      book.chapters = parsedChapters;
+    }
+
     if (req.file) {
-      book.coverImage = `/uploads/${req.file.filename}`;
+      book.coverImage = `/uploads/books/${req.file.filename}`;
     }
 
     // Agar rejected thi aur user ne edit kiya toh wapas draft ho jayegi
@@ -145,7 +155,6 @@ export const submitManuscriptForReview = async (req, res) => {
   }
 };
 
-// ── 6. Day, Week, Month Reader Engagement Analytics for Graph ──
 // ── 6. Day, Week, Month Reader Engagement Analytics for Graph (Real Data Only) ──
 export const getEditorAnalytics = async (req, res) => {
   try {
@@ -232,6 +241,7 @@ export const getEditorAnalytics = async (req, res) => {
     res.status(500).json({ message: "Failed to fetch analytics", error: err.message });
   }
 };
+
 // ── 7. Admin Endpoints: Get Submissions, Approve, Reject ──
 export const getAdminSubmissions = async (req, res) => {
   try {
@@ -274,5 +284,17 @@ export const rejectSubmission = async (req, res) => {
     res.json({ message: "Feedback sent to author. Status updated to rejected.", book });
   } catch (err) {
     res.status(500).json({ message: "Failed to reject book", error: err.message });
+  }
+};
+
+// ── 8. Upload Inline Image for Quill Chapter Editor ──
+export const uploadChapterImage = async (req, res) => {
+  try {
+    if (!req.file) {
+      return res.status(400).json({ message: "Please select an image file (jpeg, jpg, png, webp)." });
+    }
+    res.status(201).json({ url: `/uploads/books/${req.file.filename}` });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to upload chapter image", error: err.message });
   }
 };

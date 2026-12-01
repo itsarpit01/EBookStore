@@ -11,12 +11,14 @@ import {
   getAdminSubmissions,
   approveSubmission,
   rejectSubmission,
+  uploadChapterImage,
 } from "../controllers/editorController.js";
 
 const router = express.Router();
 
 // ── Editor / Author Protected Routes ──
 router.get("/my-books", authorizeRoles("editor", "librarian"), getMyManuscripts);
+router.post("/upload-image", authorizeRoles("editor", "librarian"), upload.single("image"), uploadChapterImage);
 router.post("/books", authorizeRoles("editor", "librarian"), upload.single("coverImage"), createManuscript);
 router.get("/books/:id", authorizeRoles("editor", "librarian"), getManuscriptById);
 router.put("/books/:id", authorizeRoles("editor", "librarian"), upload.single("coverImage"), updateManuscript);
