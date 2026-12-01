@@ -36,7 +36,7 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
             top: 12,
             right: 12,
             zIndex: 5,
-            background: inWishlist ? "rgba(244, 63, 94, 0.15)" : "rgba(15, 23, 42, 0.75)",
+            background: inWishlist ? "rgba(244, 63, 94, 0.15)" : "rgba(15, 23, 42, 0.72)",
             backdropFilter: "blur(6px)",
             border: inWishlist ? "1px solid #f43f5e" : "1px solid rgba(255, 255, 255, 0.15)",
             borderRadius: "50%",
@@ -67,7 +67,7 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
             <img src={`${SERVER_URL}${book.coverImage}`} alt={book.title} />
           ) : (
             <div style={{ textAlign: "center", padding: "10px" }}>
-              <span style={{ fontSize: "2.8rem", fontWeight: 800, color: "#C8FF3D" }}>
+              <span style={{ fontSize: "2.8rem", fontWeight: 800, color: "#a7f3d0" }}>
                 {book.title.charAt(0).toUpperCase()}
               </span>
               <div
@@ -75,7 +75,7 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
                   fontSize: "0.75rem",
                   textTransform: "uppercase",
                   letterSpacing: "0.1em",
-                  opacity: 0.8,
+                  opacity: 0.85,
                   color: "#ffffff",
                 }}
               >
@@ -90,7 +90,7 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
               bottom: 8,
               left: 14,
               zIndex: 4,
-              background: "rgba(0, 0, 0, 0.65)",
+              background: "rgba(15, 23, 42, 0.7)",
               backdropFilter: "blur(4px)",
               color: "#ffffff",
               padding: "2px 8px",
@@ -146,9 +146,10 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
               className="btn btn-sm"
               style={{
                 width: "100%",
-                fontWeight: 800,
-                background: "#C8FF3D",
-                color: "#120b29",
+                fontWeight: 700,
+                background: "#10b981",
+                color: "#ffffff",
+                borderColor: "#059669",
                 textAlign: "center",
                 textDecoration: "none",
                 display: "inline-flex",

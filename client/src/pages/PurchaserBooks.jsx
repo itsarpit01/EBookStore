@@ -75,11 +75,11 @@ export default function PurchaserBooks() {
 
   return (
     <>
-      {/* ── Modern Store Banner (Violet Ink & Neon Lime) ── */}
+      {/* ── Modern Store Banner (Soft Ocean Blue & Mint) ── */}
       <div
         style={{
           borderRadius: 20,
-          background: "linear-gradient(135deg, #180d38 0%, #2D1B69 60%, #4628a5 100%)",
+          background: "linear-gradient(135deg, #0f172a 0%, #0369a1 60%, #0d9488 100%)",
           color: "#ffffff",
           padding: "36px 32px",
           marginBottom: 28,
@@ -88,10 +88,10 @@ export default function PurchaserBooks() {
           alignItems: "center",
           flexWrap: "wrap",
           gap: 20,
-          boxShadow: "0 10px 30px -5px rgba(45, 27, 105, 0.4)",
+          boxShadow: "0 10px 30px -5px rgba(2, 132, 199, 0.25)",
           position: "relative",
           overflow: "hidden",
-          border: "1px solid rgba(200, 255, 61, 0.2)",
+          border: "1px solid rgba(94, 234, 212, 0.22)",
         }}
       >
         <div style={{ maxWidth: 600, position: "relative", zIndex: 2 }}>
@@ -100,24 +100,24 @@ export default function PurchaserBooks() {
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
-              background: "rgba(200, 255, 61, 0.15)",
-              color: "#C8FF3D",
-              border: "1px solid rgba(200, 255, 61, 0.3)",
+              background: "rgba(94, 234, 212, 0.14)",
+              color: "#99f6e4",
+              border: "1px solid rgba(94, 234, 212, 0.3)",
               padding: "4px 12px",
               borderRadius: 999,
               fontSize: "0.74rem",
-              fontWeight: 800,
+              fontWeight: 700,
               textTransform: "uppercase",
               letterSpacing: "0.08em",
               marginBottom: 12,
             }}
           >
-            ✦ Digital E-Book Store
+            Digital E-Book Store
           </div>
           <h2 style={{ fontSize: "1.9rem", fontWeight: 900, lineHeight: 1.2, margin: "0 0 8px" }}>
             Explore Digital Store
           </h2>
-          <p style={{ color: "#d8cef5", fontSize: "0.98rem", lineHeight: 1.5 }}>
+          <p style={{ color: "#e0f2fe", fontSize: "0.98rem", lineHeight: 1.5 }}>
             Discover bestsellers, rent with flexible passes (1 Day to 1 Year), or purchase lifetime ownership for your library.
           </p>
         </div>
@@ -125,16 +125,16 @@ export default function PurchaserBooks() {
         <div style={{ position: "relative", zIndex: 2 }}>
           <div
             style={{
-              background: "rgba(255, 255, 255, 0.08)",
+              background: "rgba(255, 255, 255, 0.09)",
               backdropFilter: "blur(8px)",
-              border: "1px solid rgba(255, 255, 255, 0.15)",
+              border: "1px solid rgba(255, 255, 255, 0.16)",
               padding: "16px 24px",
               borderRadius: 16,
               textAlign: "center",
             }}
           >
-            <div style={{ fontSize: "1.8rem", fontWeight: 900, color: "#C8FF3D" }}>{pagination.total || 0}</div>
-            <div style={{ fontSize: "0.78rem", color: "#e0d9f7", fontWeight: 600, textTransform: "uppercase" }}>
+            <div style={{ fontSize: "1.8rem", fontWeight: 900, color: "#5eead4" }}>{pagination.total || 0}</div>
+            <div style={{ fontSize: "0.78rem", color: "#e0f2fe", fontWeight: 600, textTransform: "uppercase" }}>
               Titles in Catalog
             </div>
           </div>
