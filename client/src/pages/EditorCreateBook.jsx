@@ -1,4 +1,4 @@
-import { useEffect, useState, useRef, useMemo } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api, { SERVER_URL } from "../api/axios";
 import { useToast } from "../context/ToastContext";
@@ -7,7 +7,7 @@ import QuillEditor from "../components/QuillEditor";
 import ReaderAnalyticsChart from "../components/ReaderAnalyticsChart";
 import Modal from "../components/Modal";
 import DropZone from "../components/DropZone";
-import { PlusIcon, TrashIcon, BookIcon, EditIcon } from "../components/Icons";
+import { PlusIcon, TrashIcon, EditIcon } from "../components/Icons";
 
 const PRESET_CATEGORIES = [
   "Fiction & Literature",
@@ -229,7 +229,6 @@ export default function EditorCreateBook() {
     setShowSubmitModal(false);
     setSaving(true);
     try {
-      // Save latest draft first
       if (!bookId) {
         const res = await api.post("/editor/books", { title, author, category, price, creditPrice });
         setBookId(res.data._id);
@@ -310,7 +309,7 @@ export default function EditorCreateBook() {
                 status === "published"
                   ? "#ecfdf5"
                   : status === "submitted"
-                  ? "#eff6ff"
+                  ? "#e0f2fe"
                   : status === "rejected"
                   ? "#fef2f2"
                   : "var(--soft)",
@@ -318,20 +317,20 @@ export default function EditorCreateBook() {
                 status === "published"
                   ? "#065f46"
                   : status === "submitted"
-                  ? "#1d4ed8"
+                  ? "#0369a1"
                   : status === "rejected"
                   ? "#dc2626"
-                  : "#2D1B69",
+                  : "#0369a1",
               border: "1px solid var(--border)",
               fontWeight: 700,
             }}
           >
             {status === "published"
-              ? "✓ Published"
+              ? "Published"
               : status === "submitted"
-              ? "⏳ Under Review"
+              ? "Under Review"
               : status === "rejected"
-              ? "⚠ Changes Requested"
+              ? "Changes Requested"
               : "Draft Mode"}
           </span>
         </div>
@@ -345,7 +344,12 @@ export default function EditorCreateBook() {
             onClick={handleOpenAnalytics}
             style={{ display: "flex", alignItems: "center", gap: 6 }}
           >
-            <span>📊</span> Reader Graph
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="20" x2="18" y2="10" />
+              <line x1="12" y1="20" x2="12" y2="4" />
+              <line x1="6" y1="20" x2="6" y2="14" />
+            </svg>
+            Reader Graph
           </button>
 
           {/* Book Metadata Settings */}
@@ -376,14 +380,15 @@ export default function EditorCreateBook() {
               type="button"
               className="btn btn-sm"
               style={{
-                background: "#C8FF3D",
-                color: "#120b29",
-                border: "1px solid #b3ee28",
-                fontWeight: 800,
+                background: "#d1fae5",
+                color: "#065f46",
+                border: "1px solid #a7f3d0",
+                boxShadow: "none",
+                fontWeight: 700,
               }}
               onClick={() => setShowSubmitModal(true)}
             >
-              Send for Review 
+              Send for Review
             </button>
           )}
         </div>
@@ -403,7 +408,6 @@ export default function EditorCreateBook() {
             gap: 10,
           }}
         >
-          <span style={{ fontSize: "1.1rem" }}></span>
           <div>
             <strong>Admin Feedback / Revision Request:</strong> {rejectionFeedback}
           </div>
@@ -487,9 +491,9 @@ export default function EditorCreateBook() {
                     borderRadius: 10,
                     marginBottom: 6,
                     cursor: "pointer",
-                    background: isActive ? "#2D1B69" : "transparent",
-                    color: isActive ? "#C8FF3D" : "var(--text)",
-                    border: isActive ? "1px solid rgba(200, 255, 61, 0.4)" : "1px solid transparent",
+                    background: isActive ? "#e0f2fe" : "transparent",
+                    color: isActive ? "#0369a1" : "var(--text)",
+                    border: isActive ? "1px solid #bae6fd" : "1px solid transparent",
                     transition: "all 0.15s ease",
                   }}
                 >
@@ -512,7 +516,7 @@ export default function EditorCreateBook() {
                       style={{
                         background: "transparent",
                         border: "none",
-                        color: isActive ? "#f87171" : "var(--muted)",
+                        color: isActive ? "#dc2626" : "var(--muted)",
                         cursor: "pointer",
                         padding: 4,
                       }}
@@ -616,7 +620,7 @@ export default function EditorCreateBook() {
               />
             </div>
             <div className="field">
-              <label>Credits (🪙)</label>
+              <label>Credits</label>
               <input
                 type="number"
                 min="1"
@@ -677,7 +681,13 @@ export default function EditorCreateBook() {
               <button
                 type="button"
                 className="btn"
-                style={{ background: "#C8FF3D", color: "#120b29", fontWeight: 800 }}
+                style={{
+                  background: "#d1fae5",
+                  color: "#065f46",
+                  border: "1px solid #a7f3d0",
+                  boxShadow: "none",
+                  fontWeight: 700,
+                }}
                 onClick={handleConfirmSubmitForReview}
               >
                 Yes, Submit to Admin

@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import api, { SERVER_URL } from "../api/axios";
+import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { PlusIcon, BookIcon, EditIcon } from "../components/Icons";
+import { PlusIcon, BookIcon, EditIcon, CheckIcon, ClockIcon } from "../components/Icons";
 import ReaderAnalyticsChart from "../components/ReaderAnalyticsChart";
 
 export default function EditorHome() {
@@ -56,10 +56,10 @@ export default function EditorHome() {
           to="/editor/create"
           className="btn"
           style={{
-            background: "#C8FF3D",
-            color: "#120b29",
-            fontWeight: 800,
-            border: "1px solid #b3ee28",
+            background: "#0284c7",
+            color: "#ffffff",
+            fontWeight: 700,
+            border: "1px solid #0369a1",
             display: "inline-flex",
             alignItems: "center",
             gap: 6,
@@ -84,7 +84,7 @@ export default function EditorHome() {
 
         <div className="stat-card">
           <div className="stat-icon success">
-            <span>✓</span>
+            <CheckIcon size={22} />
           </div>
           <div>
             <div className="stat-label">Published in Store</div>
@@ -95,7 +95,7 @@ export default function EditorHome() {
 
         <div className="stat-card">
           <div className="stat-icon warning">
-            <span>⏳</span>
+            <ClockIcon size={22} />
           </div>
           <div>
             <div className="stat-label">Under Review</div>
@@ -105,8 +105,13 @@ export default function EditorHome() {
         </div>
 
         <div className="stat-card">
-          <div className="stat-icon" style={{ background: "#fdf4ff", color: "#a21caf" }}>
-            <span>👥</span>
+          <div className="stat-icon" style={{ background: "#e0f2fe", color: "#0369a1" }}>
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+              <circle cx="9" cy="7" r="4" />
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+              <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+            </svg>
           </div>
           <div>
             <div className="stat-label">Lifetime Readers</div>
@@ -135,7 +140,21 @@ export default function EditorHome() {
         <p className="empty">Loading your manuscripts...</p>
       ) : manuscripts.length === 0 ? (
         <div className="card" style={{ textAlign: "center", padding: "48px 20px" }}>
-          <div style={{ fontSize: "2.5rem", marginBottom: 8 }}>✍️</div>
+          <div
+            style={{
+              width: 52,
+              height: 52,
+              borderRadius: "50%",
+              background: "var(--soft)",
+              color: "var(--primary)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              margin: "0 auto 14px",
+            }}
+          >
+            <EditIcon size={24} />
+          </div>
           <h4 style={{ margin: "0 0 6px" }}>No books written yet</h4>
           <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginBottom: 16 }}>
             Start your authoring journey today by creating your first e-book manuscript.
@@ -181,7 +200,7 @@ export default function EditorHome() {
                           b.status === "published"
                             ? "#ecfdf5"
                             : b.status === "submitted"
-                            ? "#eff6ff"
+                            ? "#e0f2fe"
                             : b.status === "rejected"
                             ? "#fef2f2"
                             : "var(--soft)",
@@ -189,18 +208,18 @@ export default function EditorHome() {
                           b.status === "published"
                             ? "#065f46"
                             : b.status === "submitted"
-                            ? "#1d4ed8"
+                            ? "#0369a1"
                             : b.status === "rejected"
                             ? "#dc2626"
-                            : "#2D1B69",
+                            : "#0369a1",
                       }}
                     >
                       {b.status === "published"
-                        ? "✓ Published"
+                        ? "Published"
                         : b.status === "submitted"
-                        ? "⏳ Under Review"
+                        ? "Under Review"
                         : b.status === "rejected"
-                        ? "⚠ Changes Needed"
+                        ? "Changes Needed"
                         : "Draft"}
                     </span>
                   </td>

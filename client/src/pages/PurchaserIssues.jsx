@@ -44,7 +44,7 @@ export default function PurchaserIssues() {
     try {
       await api.patch(`/issues/${returnTarget._id}/return`);
       toast.success(
-        `"${returnTarget.book?.title || 'Book'}" returned early. 1 rental slot has been freed up in your plan.`
+        `"${returnTarget.book?.title || "Book"}" returned early. 1 rental slot has been freed up in your plan.`
       );
       window.dispatchEvent(new Event("quota-updated"));
       setReturnTarget(null);
@@ -86,7 +86,7 @@ export default function PurchaserIssues() {
     return (
       <span
         className="badge"
-        style={{ background: "#eef2ff", color: "#4338ca", border: "1px solid #c7d2fe", fontWeight: 700 }}
+        style={{ background: "#e0f2fe", color: "#0369a1", border: "1px solid #bae6fd", fontWeight: 700 }}
       >
         Active Rental
       </span>
@@ -162,8 +162,8 @@ export default function PurchaserIssues() {
                           borderRadius: 6,
                           fontSize: "0.74rem",
                           fontWeight: 700,
-                          background: isLifetime ? "#ecfdf5" : "#eef2ff",
-                          color: isLifetime ? "#047857" : "#4338ca",
+                          background: isLifetime ? "#ecfdf5" : "#e0f2fe",
+                          color: isLifetime ? "#065f46" : "#0369a1",
                         }}
                       >
                         {isLifetime ? "Lifetime Purchase" : `${i.digitalPlan?.toUpperCase()} Rental`}
@@ -191,11 +191,13 @@ export default function PurchaserIssues() {
                             to={`/read/${bookId}`}
                             className="btn btn-sm"
                             style={{
-                              background: "#C8FF3D",
-                              color: "#120b29",
+                              background: "#d1fae5",
+                              color: "#065f46",
+                              border: "1px solid #a7f3d0",
+                              boxShadow: "none",
                               fontWeight: 700,
                               textDecoration: "none",
-                              padding: "4px 12px",
+                              padding: "5px 14px",
                               fontSize: "0.78rem",
                             }}
                           >
@@ -211,7 +213,7 @@ export default function PurchaserIssues() {
                             title="Return early to free up a rental slot in your plan"
                             style={{
                               fontSize: "0.78rem",
-                              padding: "4px 10px",
+                              padding: "5px 12px",
                               fontWeight: 600,
                             }}
                           >
@@ -232,7 +234,7 @@ export default function PurchaserIssues() {
       {returnTarget && (
         <ConfirmModal
           title="Return E-Book Early?"
-          message={`Are you sure you want to return "${returnTarget.book?.title || 'this book'}" early? Your rental will end immediately, and 1 book slot will be restored in your reading plan.`}
+          message={`Are you sure you want to return "${returnTarget.book?.title || "this book"}" early? Your rental will end immediately, and 1 book slot will be restored in your reading plan.`}
           confirmText="Yes, Return Early"
           cancelText="Keep Reading"
           danger={false}

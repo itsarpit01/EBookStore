@@ -159,12 +159,13 @@ export default function LibrarianSubmissions() {
                       <button
                         className="btn btn-sm"
                         style={{
-                          background: isReviewed ? "#C8FF3D" : "var(--soft)",
-                          color: isReviewed ? "#120b29" : "var(--muted)",
+                          background: isReviewed ? "#d1fae5" : "var(--soft)",
+                          color: isReviewed ? "#065f46" : "var(--muted)",
                           fontWeight: 700,
                           padding: "6px 16px",
-                          border: isReviewed ? "none" : "1px solid var(--border)",
-                          opacity: isReviewed ? 1 : 0.5,
+                          border: isReviewed ? "1px solid #a7f3d0" : "1px solid var(--border)",
+                          boxShadow: "none",
+                          opacity: isReviewed ? 1 : 0.55,
                           cursor: isReviewed ? "pointer" : "not-allowed",
                           transition: "all 0.2s ease",
                         }}
@@ -200,8 +201,9 @@ export default function LibrarianSubmissions() {
                 className="btn btn-sm"
                 style={{
                   background: "rgba(239, 68, 68, 0.08)",
-                  color: "#ef4444",
+                  color: "#dc2626",
                   border: "1px solid rgba(239, 68, 68, 0.25)",
+                  boxShadow: "none",
                   fontWeight: 600,
                   padding: "8px 16px",
                   borderRadius: "8px",
@@ -229,12 +231,13 @@ export default function LibrarianSubmissions() {
                   type="button"
                   className="btn btn-sm"
                   style={{
-                    background: "#C8FF3D",
-                    color: "#0f172a",
-                    fontWeight: 800,
+                    background: "#d1fae5",
+                    color: "#065f46",
+                    border: "1px solid #a7f3d0",
+                    boxShadow: "none",
+                    fontWeight: 700,
                     padding: "8px 20px",
                     borderRadius: "8px",
-                    border: "none",
                     cursor: "pointer",
                   }}
                   onClick={() => setConfirmPublishBook(previewBook)}
@@ -391,7 +394,7 @@ export default function LibrarianSubmissions() {
         </Modal>
       )}
 
-      {/* ── On-Screen Confirm Publish Modal (No Browser Alerts!) ── */}
+      {/* ── On-Screen Confirm Publish Modal ── */}
       {confirmPublishBook && (
         <ConfirmModal
           title="Publish Manuscript to Store"

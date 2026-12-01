@@ -156,18 +156,19 @@ input:focus, select:focus, textarea:focus {
 }
 
 /* Soft Mint Accent Button Variant */
+/* Soft Pastel Mint Button Variant */
 .btn-neon {
-  background: #10b981 !important;
-  color: #ffffff !important;
-  border: 1px solid #059669 !important;
+  background: #d1fae5 !important;
+  color: #065f46 !important;
+  border: 1px solid #a7f3d0 !important;
   font-weight: 700 !important;
-  box-shadow: 0 2px 10px rgba(16, 185, 129, 0.22) !important;
+  box-shadow: none !important;
 }
 .btn-neon:hover {
-  background: #059669 !important;
-  color: #ffffff !important;
+  background: #a7f3d0 !important;
+  color: #064e3b !important;
   transform: translateY(-1px);
-  box-shadow: 0 4px 14px rgba(16, 185, 129, 0.3) !important;
+  box-shadow: 0 3px 10px rgba(16, 185, 129, 0.16) !important;
 }
 
 :root[data-theme="dark"] .btn {
