@@ -1,5 +1,5 @@
-import { useEffect, useState, useMemo } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useEffect, useState, useMemo, useRef } from "react";
+import { useParams, useNavigate, Link } from "react-router-dom";
 import api, { SERVER_URL } from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -8,7 +8,7 @@ import QuillEditor from "../components/QuillEditor";
 import ReaderAnalyticsChart from "../components/ReaderAnalyticsChart";
 import Modal from "../components/Modal";
 import DropZone from "../components/DropZone";
-import { PlusIcon, TrashIcon, EditIcon, CheckIcon } from "../components/Icons";
+import { PlusIcon, TrashIcon, CheckIcon } from "../components/Icons";
 
 const PRESET_CATEGORIES = [
   "Fiction & Literature",
@@ -34,6 +34,13 @@ const WORKFLOW_STEPS = [
   { num: 4, title: "Step 4: Send for Review" },
 ];
 
+const createDefaultChapter = () => ({
+  chapterNumber: 1,
+  title: "Chapter 1: The Beginning",
+  content: "<p>Start writing your thoughts, plot, or story here...</p>",
+  pagesCount: 1,
+});
+
 export default function EditorCreateBook() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -43,6 +50,7 @@ export default function EditorCreateBook() {
   const [loading, setLoading] = useState(Boolean(id));
   const [saving, setSaving] = useState(false);
   const [bookId, setBookId] = useState(id || null);
+  const loadedIdRef = useRef(null);
 
   // Book Metadata
   const [title, setTitle] = useState("");
@@ -56,21 +64,14 @@ export default function EditorCreateBook() {
   const [coverFile, setCoverFile] = useState(null);
 
   // Chapters & Active Editor State
-  const [chapters, setChapters] = useState([
-    {
-      chapterNumber: 1,
-      title: "Chapter 1: The Beginning",
-      content: "<p>Start writing your thoughts, plot, or story here...</p>",
-      pagesCount: 1,
-    },
-  ]);
+  const [chapters, setChapters] = useState([createDefaultChapter()]);
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
 
-  // Flow & Step Modals (New book starts directly at Step 1 Popup)
+  // Full-Page Wizard Step State (1 = Book Details, 2 = Write, 3 = Finalize Preview, 4 = Send for Review)
+  const [currentStep, setCurrentStep] = useState(id ? 2 : 1);
   const [detailsCompleted, setDetailsCompleted] = useState(Boolean(id));
-  const [showSettingsModal, setShowSettingsModal] = useState(!id);
-  const [showFinalizeModal, setShowFinalizeModal] = useState(false);
-  const [showSubmitModal, setShowSubmitModal] = useState(false);
+
+  // Optional Utility Modal (Reader Graph)
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
 
   // Step 3 Reader-Side Preview State
@@ -82,27 +83,41 @@ export default function EditorCreateBook() {
   const [analyticsData, setAnalyticsData] = useState([]);
   const [analyticsTimeframe, setAnalyticsTimeframe] = useState("week");
 
-  // Sync default pen name once user loads on create
-  useEffect(() => {
-    if (!id && !author && user?.name) {
-      setAuthor(user.name);
-    }
-  }, [id, user?.name, author]);
-
-  // Load existing book if editing
+  // Reset ALL fields cleanly when opening /editor/create, or load book when opening /editor/books/:id
   useEffect(() => {
     if (!id) {
+      loadedIdRef.current = null;
       setLoading(false);
       setBookId(null);
+      setTitle("");
+      setAuthor(user?.name || "");
+      setCategory("Fiction & Literature");
+      setPrice("299");
+      setCreditPrice("30");
+      setStatus("draft");
+      setRejectionFeedback("");
+      setCoverImage("");
+      setCoverFile(null);
+      setChapters([createDefaultChapter()]);
+      setActiveChapterIdx(0);
       setDetailsCompleted(false);
-      setShowSettingsModal(true);
+      setCurrentStep(1);
+      setPreviewPage(1);
       return;
     }
+
+    // Skip redundant fetch only if THIS id was already loaded/created in memory
+    if (loadedIdRef.current === id) {
+      setLoading(false);
+      return;
+    }
+
     const loadBook = async () => {
       setLoading(true);
       try {
         const res = await api.get(`/editor/books/${id}`);
         const b = res.data;
+        loadedIdRef.current = b._id;
         setBookId(b._id);
         setTitle(b.title || "Untitled Manuscript");
         setAuthor(b.author || user?.name || "");
@@ -112,10 +127,15 @@ export default function EditorCreateBook() {
         setStatus(b.status || "draft");
         setRejectionFeedback(b.rejectionFeedback || "");
         setCoverImage(b.coverImage || "");
+        setCoverFile(null);
         setDetailsCompleted(true);
-        setShowSettingsModal(false);
+        setActiveChapterIdx(0);
+        setPreviewPage(1);
+        setCurrentStep(2);
         if (b.chapters && b.chapters.length > 0) {
           setChapters(b.chapters);
+        } else {
+          setChapters([createDefaultChapter()]);
         }
       } catch (err) {
         toast.error(getErrorMessage(err, "Failed to load manuscript"));
@@ -235,6 +255,7 @@ export default function EditorCreateBook() {
         headers: { "Content-Type": "multipart/form-data" },
       });
       const created = createRes.data;
+      loadedIdRef.current = created._id;
       setBookId(created._id);
       if (created.coverImage) setCoverImage(created.coverImage);
       setCoverFile(null);
@@ -278,8 +299,9 @@ export default function EditorCreateBook() {
     return bookId;
   };
 
-  // Step 1 Submit -> Validate details, create/update draft, then move to Step 2
-  const handleCompleteStep1Details = async () => {
+  // Step 1 Submit -> Validate details, create/update draft, then open Step 2 full page
+  const handleCompleteStep1Details = async (e) => {
+    e?.preventDefault();
     if (!title.trim()) {
       toast.error("Please enter a Book Title before continuing.");
       return;
@@ -291,13 +313,14 @@ export default function EditorCreateBook() {
 
     setSaving(true);
     try {
+      const wasNew = !bookId;
       await persistManuscript({ redirectIfNew: true });
       setDetailsCompleted(true);
-      setShowSettingsModal(false);
+      setCurrentStep(2);
       toast.success(
-        bookId
-          ? "Step 1 complete: Book details updated."
-          : "Step 1 complete: Book initialized! Now write your chapters in Step 2."
+        wasNew
+          ? "Step 1 complete: Book created! Now write your chapters in Step 2."
+          : "Step 1 complete: Book details saved."
       );
     } catch (err) {
       toast.error(getErrorMessage(err, "Failed to save book details"));
@@ -306,18 +329,10 @@ export default function EditorCreateBook() {
     }
   };
 
-  const handleCloseStep1Modal = () => {
-    if (!detailsCompleted && !bookId) {
-      navigate("/editor");
-      return;
-    }
-    setShowSettingsModal(false);
-  };
-
   // Step 2: Save Draft Manually
   const handleSaveDraft = async () => {
     if (!title.trim()) {
-      setShowSettingsModal(true);
+      setCurrentStep(1);
       toast.error("Please enter Book Title in Step 1 first.");
       return;
     }
@@ -332,10 +347,10 @@ export default function EditorCreateBook() {
     }
   };
 
-  // Step 3: Open Finalize & Reader-Side Preview
-  const handleOpenFinalizePreview = async () => {
+  // Step 3: Go to Finalize & Reader-Side Preview Page
+  const handleGoToStep3Preview = async () => {
     if (!title.trim()) {
-      setShowSettingsModal(true);
+      setCurrentStep(1);
       toast.error("Please complete Step 1: Book Details first.");
       return;
     }
@@ -354,12 +369,11 @@ export default function EditorCreateBook() {
     }
 
     setPreviewPage(1);
-    setShowFinalizeModal(true);
+    setCurrentStep(3);
   };
 
   // Step 4: Confirm & Send For Review to Admin
   const handleConfirmSubmitForReview = async () => {
-    setShowSubmitModal(false);
     setSaving(true);
     try {
       const targetId = await persistManuscript({ redirectIfNew: false });
@@ -378,138 +392,97 @@ export default function EditorCreateBook() {
   }
 
   const isReadOnly = status === "submitted" || status === "published";
-
-  // Calculate active Step Number (1 to 4) for top stepper
-  const activeStepNumber = isReadOnly
-    ? 4
-    : showSubmitModal
-    ? 4
-    : showFinalizeModal
-    ? 3
-    : showSettingsModal || !detailsCompleted
-    ? 1
-    : 2;
-
   const activePreviewChapter = chapters[previewPage - 1] || chapters[0];
   const currentReaderTheme = READER_THEMES[previewTheme] || READER_THEMES.sepia;
+  const coverPreviewUrl = coverFile
+    ? URL.createObjectURL(coverFile)
+    : coverImage
+    ? coverImage.startsWith("http")
+      ? coverImage
+      : `${SERVER_URL}${coverImage}`
+    : null;
 
   return (
-    <div style={{ display: "flex", flexDirection: "column", height: "calc(100vh - 100px)", minHeight: "680px" }}>
-      {/* ── Numbered 4-Step Flow Indicator ── */}
+    <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+      {/* ── Numbered 4-Step Page Navigation Stepper ── */}
       <div
         style={{
           display: "flex",
           alignItems: "center",
-          gap: 8,
-          padding: "10px 16px",
-          marginBottom: 10,
+          justifyContent: "space-between",
+          gap: 10,
+          padding: "12px 16px",
           background: "var(--surface)",
           border: "1px solid var(--border)",
-          borderRadius: 12,
-          overflowX: "auto",
-        }}
-      >
-        {WORKFLOW_STEPS.map((step, idx) => {
-          const isCurrent = activeStepNumber === step.num;
-          const isCompleted = activeStepNumber > step.num || (status === "published" && step.num === 4);
-
-          return (
-            <div key={step.num} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
-              <button
-                type="button"
-                onClick={() => {
-                  if (step.num === 1 && !isReadOnly) setShowSettingsModal(true);
-                  if (step.num === 2 && detailsCompleted) {
-                    setShowSettingsModal(false);
-                    setShowFinalizeModal(false);
-                    setShowSubmitModal(false);
-                  }
-                  if (step.num === 3 && detailsCompleted) handleOpenFinalizePreview();
-                }}
-                style={{
-                  display: "inline-flex",
-                  alignItems: "center",
-                  gap: 6,
-                  padding: "6px 12px",
-                  borderRadius: 999,
-                  fontSize: "0.76rem",
-                  fontWeight: 700,
-                  cursor: step.num <= 3 && detailsCompleted ? "pointer" : "default",
-                  border: isCurrent
-                    ? "1px solid #0284c7"
-                    : isCompleted
-                    ? "1px solid #a7f3d0"
-                    : "1px solid var(--border)",
-                  background: isCurrent
-                    ? "#e0f2fe"
-                    : isCompleted
-                    ? "#ecfdf5"
-                    : "var(--soft-2)",
-                  color: isCurrent
-                    ? "#0369a1"
-                    : isCompleted
-                    ? "#065f46"
-                    : "var(--muted)",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                {isCompleted ? <CheckIcon size={13} /> : null}
-                <span>{step.title}</span>
-              </button>
-              {idx < WORKFLOW_STEPS.length - 1 && (
-                <span style={{ color: "var(--muted)", fontSize: "0.8rem" }}>→</span>
-              )}
-            </div>
-          );
-        })}
-      </div>
-
-      {/* ── Top Bar / Studio Header ── */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "12px 20px",
-          background: "var(--surface)",
-          borderBottom: "1px solid var(--border)",
-          borderRadius: "14px 14px 0 0",
-          gap: 12,
+          borderRadius: 14,
           flexWrap: "wrap",
         }}
       >
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={() => navigate("/editor")}
-            title="Back to Studio Dashboard"
-          >
-            ← Studio
-          </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, overflowX: "auto", flexWrap: "wrap" }}>
+          {WORKFLOW_STEPS.map((step, idx) => {
+            const isCurrent = currentStep === step.num;
+            const isCompleted =
+              (step.num === 1 && detailsCompleted && currentStep > 1) ||
+              step.num < currentStep ||
+              (isReadOnly && step.num === 4);
 
-          <div>
-            <input
-              type="text"
-              value={title}
-              disabled={isReadOnly}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Book Title..."
-              style={{
-                fontSize: "1.15rem",
-                fontWeight: 800,
-                border: "none",
-                background: "transparent",
-                color: "var(--text)",
-                padding: "2px 6px",
-                borderRadius: 6,
-                width: "auto",
-                minWidth: "220px",
-              }}
-            />
-          </div>
+            const canJump =
+              step.num === 1
+                ? !isReadOnly || detailsCompleted
+                : detailsCompleted;
 
-          {/* Status Badge */}
+            return (
+              <div key={step.num} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!canJump) return;
+                    if (step.num === 3) {
+                      handleGoToStep3Preview();
+                    } else {
+                      setCurrentStep(step.num);
+                    }
+                  }}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: 6,
+                    padding: "7px 14px",
+                    borderRadius: 999,
+                    fontSize: "0.78rem",
+                    fontWeight: 700,
+                    cursor: canJump ? "pointer" : "not-allowed",
+                    opacity: canJump ? 1 : 0.6,
+                    border: isCurrent
+                      ? "1px solid #0284c7"
+                      : isCompleted
+                      ? "1px solid #a7f3d0"
+                      : "1px solid var(--border)",
+                    background: isCurrent
+                      ? "#e0f2fe"
+                      : isCompleted
+                      ? "#ecfdf5"
+                      : "var(--soft-2)",
+                    color: isCurrent
+                      ? "#0369a1"
+                      : isCompleted
+                      ? "#065f46"
+                      : "var(--muted)",
+                    transition: "all 0.15s ease",
+                  }}
+                >
+                  {isCompleted && !isCurrent ? <CheckIcon size={13} /> : null}
+                  <span>{step.title}</span>
+                </button>
+                {idx < WORKFLOW_STEPS.length - 1 && (
+                  <span style={{ color: "var(--muted)", fontSize: "0.85rem" }}>→</span>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span
             className="badge"
             style={{
@@ -530,7 +503,6 @@ export default function EditorCreateBook() {
                   ? "#dc2626"
                   : "#0369a1",
               border: "1px solid var(--border)",
-              fontWeight: 700,
             }}
           >
             {status === "published"
@@ -541,65 +513,22 @@ export default function EditorCreateBook() {
               ? "Changes Requested"
               : "Saved as Draft"}
           </span>
-        </div>
 
-        {/* Action Controls */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-          {/* Reader Analytics Graph Button */}
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={handleOpenAnalytics}
-            style={{ display: "flex", alignItems: "center", gap: 6 }}
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-              <line x1="18" y1="20" x2="18" y2="10" />
-              <line x1="12" y1="20" x2="12" y2="4" />
-              <line x1="6" y1="20" x2="6" y2="14" />
-            </svg>
-            Reader Graph
-          </button>
-
-          {/* Step 1: Book Metadata Settings */}
-          {!isReadOnly && (
+          {bookId && (
             <button
               type="button"
               className="btn btn-soft btn-sm"
-              onClick={() => setShowSettingsModal(true)}
-              style={{ display: "flex", alignItems: "center", gap: 6 }}
+              onClick={handleOpenAnalytics}
+              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
             >
-              <EditIcon size={14} /> Step 1: Book Details
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                <line x1="18" y1="20" x2="18" y2="10" />
+                <line x1="12" y1="20" x2="12" y2="4" />
+                <line x1="6" y1="20" x2="6" y2="14" />
+              </svg>
+              Reader Graph
             </button>
           )}
-
-          {/* Step 2: Save Draft */}
-          {!isReadOnly && (
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              disabled={saving}
-              onClick={handleSaveDraft}
-            >
-              {saving ? "Saving..." : "Save Draft"}
-            </button>
-          )}
-
-          {/* Step 3: Finalize & Reader-Side Preview (Mandatory step before Step 4 Submit) */}
-          <button
-            type="button"
-            className="btn btn-sm"
-            disabled={saving}
-            style={{
-              background: "#d1fae5",
-              color: "#065f46",
-              border: "1px solid #a7f3d0",
-              boxShadow: "none",
-              fontWeight: 700,
-            }}
-            onClick={handleOpenFinalizePreview}
-          >
-            {isReadOnly ? "Preview as Reader" : "Step 3: Finalize & Preview →"}
-          </button>
         </div>
       </div>
 
@@ -609,300 +538,415 @@ export default function EditorCreateBook() {
           style={{
             background: "#fef2f2",
             color: "#991b1b",
-            padding: "10px 20px",
-            fontSize: "0.86rem",
-            borderBottom: "1px solid #fecaca",
-            display: "flex",
-            alignItems: "center",
-            gap: 10,
+            padding: "12px 18px",
+            fontSize: "0.88rem",
+            borderRadius: 12,
+            border: "1px solid #fecaca",
           }}
         >
-          <div>
-            <strong>Admin Feedback / Revision Request:</strong> {rejectionFeedback}
-          </div>
+          <strong>Admin Feedback / Revision Request:</strong> {rejectionFeedback}
         </div>
       )}
 
-      {/* ── Main Studio Work Area (Sidebar + Canvas) ── */}
-      <div style={{ display: "flex", flex: 1, overflow: "hidden", background: "var(--bg)" }}>
-        {/* Left Sidebar: Chapters & Stats */}
-        <aside
-          style={{
-            width: "280px",
-            background: "var(--surface)",
-            borderRight: "1px solid var(--border)",
-            display: "flex",
-            flexDirection: "column",
-            overflowY: "auto",
-          }}
+      {/* ══════════════════════════════════════════════════════════════
+          STEP 1 FULL PAGE VIEW: Book Details & Pricing
+      ══════════════════════════════════════════════════════════════ */}
+      {currentStep === 1 && (
+        <form
+          onSubmit={handleCompleteStep1Details}
+          className="card"
+          style={{ maxWidth: 880, width: "100%", margin: "8px auto", padding: "28px 30px" }}
         >
-          {/* Summary Stats */}
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 22, flexWrap: "wrap", gap: 12 }}>
+            <div>
+              <span className="badge" style={{ marginBottom: 8 }}>Step 1 of 4</span>
+              <h2 style={{ margin: "4px 0 4px", fontSize: "1.4rem" }}>Book Details & Pricing</h2>
+              <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
+                Enter your book title, pen name, category, pricing, and cover before writing chapters.
+              </p>
+            </div>
+            <Link to="/editor" className="btn btn-soft btn-sm">
+              ← Back to Studio
+            </Link>
+          </div>
+
           <div
             style={{
-              padding: "14px 16px",
-              borderBottom: "1px solid var(--border)",
-              background: "var(--soft-2)",
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(290px, 1fr))",
+              gap: 24,
+              alignItems: "start",
             }}
           >
-            <div style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>
-              Step 2 — Manuscript Stats
-            </div>
-            <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6 }}>
-              <div>
-                <span style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--text)" }}>{totalWords}</span>
-                <span style={{ fontSize: "0.72rem", color: "var(--muted)", marginLeft: 4 }}>Words</span>
+            {/* Left Column: Metadata Inputs */}
+            <div>
+              <div className="field">
+                <label>Book Title *</label>
+                <input
+                  type="text"
+                  autoFocus
+                  disabled={isReadOnly}
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  placeholder="e.g. Neural Horizons: The AI Era"
+                  required
+                />
               </div>
-              <div>
-                <span style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--text)" }}>{totalPages}</span>
-                <span style={{ fontSize: "0.72rem", color: "var(--muted)", marginLeft: 4 }}>Pages</span>
+
+              <div className="field">
+                <label>Author / Pen Name *</label>
+                <input
+                  type="text"
+                  disabled={isReadOnly}
+                  value={author}
+                  onChange={(e) => setAuthor(e.target.value)}
+                  placeholder="Your name or pseudonym..."
+                  required
+                />
+              </div>
+
+              <div className="field">
+                <label>Category</label>
+                <select
+                  disabled={isReadOnly}
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                >
+                  {PRESET_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>
+                      {c}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="form-row">
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label>Lifetime Price (₹)</label>
+                  <input
+                    type="number"
+                    min="0"
+                    disabled={isReadOnly}
+                    value={price}
+                    onChange={(e) => {
+                      setPrice(e.target.value);
+                      setCreditPrice(String(Math.max(1, Math.round(Number(e.target.value) / 10))));
+                    }}
+                  />
+                </div>
+                <div className="field" style={{ marginBottom: 0 }}>
+                  <label>Credits</label>
+                  <input
+                    type="number"
+                    min="1"
+                    disabled={isReadOnly}
+                    value={creditPrice}
+                    onChange={(e) => setCreditPrice(e.target.value)}
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* Right Column: Book Cover */}
+            <div>
+              <div className="field" style={{ marginBottom: 0 }}>
+                <label>Book Cover Image (Optional)</label>
+                <DropZone
+                  currentUrl={coverPreviewUrl}
+                  onFile={(file) => !isReadOnly && setCoverFile(file)}
+                  label="Click or drag cover image here"
+                />
+                <span className="hint">Recommended: Vertical cover (JPEG, PNG, or WEBP under 2MB)</span>
               </div>
             </div>
           </div>
 
-          {/* Chapter List Header */}
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              padding: "12px 16px 8px",
+              marginTop: 28,
+              paddingTop: 18,
+              borderTop: "1px solid var(--border)",
+              flexWrap: "wrap",
+              gap: 10,
             }}
           >
-            <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase" }}>
-              Chapters ({chapters.length})
-            </span>
-            {!isReadOnly && (
-              <button
-                type="button"
-                onClick={handleAddChapter}
-                className="btn btn-soft btn-sm"
-                style={{ padding: "4px 8px", fontSize: "0.75rem", display: "flex", alignItems: "center", gap: 4 }}
-                title="Add new chapter"
-              >
-                <PlusIcon size={13} /> Chapter
+            <button type="button" className="btn btn-soft" onClick={() => navigate("/editor")}>
+              Cancel
+            </button>
+
+            {isReadOnly ? (
+              <button type="button" className="btn" onClick={() => setCurrentStep(2)}>
+                Go to Step 2: View Chapters →
+              </button>
+            ) : (
+              <button type="submit" className="btn" disabled={saving}>
+                {saving
+                  ? "Saving..."
+                  : detailsCompleted
+                  ? "Save & Go to Step 2: Write Chapters →"
+                  : "Create Book & Go to Step 2: Write Chapters →"}
               </button>
             )}
           </div>
+        </form>
+      )}
 
-          {/* Chapter Items */}
-          <div style={{ flex: 1, padding: "0 8px 16px" }}>
-            {chapters.map((ch, idx) => {
-              const isActive = activeChapterIdx === idx;
-              return (
-                <div
-                  key={idx}
-                  onClick={() => setActiveChapterIdx(idx)}
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "10px 12px",
-                    borderRadius: 10,
-                    marginBottom: 6,
-                    cursor: "pointer",
-                    background: isActive ? "#e0f2fe" : "transparent",
-                    color: isActive ? "#0369a1" : "var(--text)",
-                    border: isActive ? "1px solid #bae6fd" : "1px solid transparent",
-                    transition: "all 0.15s ease",
-                  }}
-                >
-                  <div style={{ minWidth: 0, flex: 1 }}>
-                    <div style={{ fontSize: "0.84rem", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
-                      {ch.title || `Chapter ${idx + 1}`}
-                    </div>
-                    <div style={{ fontSize: "0.68rem", opacity: 0.8, marginTop: 2 }}>
-                      Page {ch.chapterNumber} • ~{ch.pagesCount || 1} pgs
-                    </div>
-                  </div>
-
-                  {!isReadOnly && chapters.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        handleDeleteChapter(idx);
-                      }}
-                      style={{
-                        background: "transparent",
-                        border: "none",
-                        color: isActive ? "#dc2626" : "var(--muted)",
-                        cursor: "pointer",
-                        padding: 4,
-                      }}
-                      title="Delete Chapter"
-                    >
-                      <TrashIcon size={14} />
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        </aside>
-
-        {/* Center Canvas: Quill Rich Text Editor */}
-        <main style={{ flex: 1, display: "flex", flexDirection: "column", padding: "16px 20px", overflowY: "auto" }}>
-          <div style={{ marginBottom: 12 }}>
-            <input
-              type="text"
-              disabled={isReadOnly}
-              value={currentChapter.title}
-              onChange={(e) => handleChapterTitleChange(e.target.value)}
-              placeholder="Chapter Title..."
-              style={{
-                fontSize: "1.3rem",
-                fontWeight: 800,
-                width: "100%",
-                padding: "8px 12px",
-                border: "1px solid var(--border)",
-                borderRadius: 10,
-                background: "var(--surface)",
-                color: "var(--text)",
-              }}
-            />
-          </div>
-
-          <QuillEditor
-            key={activeChapterIdx}
-            value={currentChapter.content}
-            onChange={handleContentChange}
-            placeholder={`Write content for ${currentChapter.title}...`}
-          />
-        </main>
-      </div>
-
-      {/* ── STEP 1 MODAL: Book Metadata Settings (Opens FIRST on Create New Book) ── */}
-      {showSettingsModal && (
-        <Modal
-          title="Step 1 of 4: Book Details & Pricing"
-          onClose={handleCloseStep1Modal}
-          footer={
-            <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
-              <button type="button" className="btn btn-soft btn-sm" onClick={handleCloseStep1Modal}>
-                {!detailsCompleted && !bookId ? "Cancel" : "Close"}
+      {/* ══════════════════════════════════════════════════════════════
+          STEP 2 FULL PAGE VIEW: Write Chapters (Quill Studio)
+      ══════════════════════════════════════════════════════════════ */}
+      {currentStep === 2 && (
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            height: "calc(100vh - 180px)",
+            minHeight: "620px",
+            border: "1px solid var(--border)",
+            borderRadius: 14,
+            overflow: "hidden",
+            background: "var(--surface)",
+          }}
+        >
+          {/* Step 2 Top Action Bar */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              padding: "12px 20px",
+              background: "var(--surface)",
+              borderBottom: "1px solid var(--border)",
+              gap: 12,
+              flexWrap: "wrap",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                onClick={() => setCurrentStep(1)}
+              >
+                ← Step 1: Book Details
               </button>
+              <div>
+                <div style={{ fontSize: "1.05rem", fontWeight: 800, color: "var(--text)" }}>
+                  {title || "Untitled Manuscript"}
+                </div>
+                <div style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
+                  Step 2 of 4 — Writing & Formatting Chapters
+                </div>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+              {!isReadOnly && (
+                <button
+                  type="button"
+                  className="btn btn-soft btn-sm"
+                  disabled={saving}
+                  onClick={handleSaveDraft}
+                >
+                  {saving ? "Saving..." : "Save Draft"}
+                </button>
+              )}
+
               <button
                 type="button"
                 className="btn btn-sm"
                 disabled={saving}
-                onClick={handleCompleteStep1Details}
+                style={{
+                  background: "#d1fae5",
+                  color: "#065f46",
+                  border: "1px solid #a7f3d0",
+                  boxShadow: "none",
+                  fontWeight: 700,
+                }}
+                onClick={handleGoToStep3Preview}
               >
-                {saving
-                  ? "Saving..."
-                  : detailsCompleted
-                  ? "Save & Back to Step 2 →"
-                  : "Save & Go to Step 2: Write Chapters →"}
+                {isReadOnly ? "Go to Step 3: Reader Preview →" : "Step 3: Finalize & Preview →"}
               </button>
             </div>
-          }
-        >
-          <p style={{ fontSize: "0.84rem", color: "var(--muted)", marginBottom: 16 }}>
-            Enter your book title, author pen name, category, and pricing before writing chapters.
-          </p>
-
-          <div className="field">
-            <label>Book Title *</label>
-            <input
-              type="text"
-              autoFocus
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Neural Horizons: The AI Era"
-            />
           </div>
 
-          <div className="field">
-            <label>Author / Pen Name *</label>
-            <input
-              type="text"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              placeholder="Your name or pseudonym..."
-            />
-          </div>
-
-          <div className="field">
-            <label>Category</label>
-            <select
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
+          {/* Step 2 Work Area: Chapters Sidebar + Quill Canvas */}
+          <div style={{ display: "flex", flex: 1, overflow: "hidden", background: "var(--bg)" }}>
+            <aside
               style={{
-                width: "100%",
-                padding: "10px 12px",
-                borderRadius: 8,
-                border: "1px solid var(--border)",
+                width: "270px",
                 background: "var(--surface)",
+                borderRight: "1px solid var(--border)",
+                display: "flex",
+                flexDirection: "column",
+                overflowY: "auto",
               }}
             >
-              {PRESET_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="form-row" style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            <div className="field">
-              <label>Lifetime Price (₹)</label>
-              <input
-                type="number"
-                min="0"
-                value={price}
-                onChange={(e) => {
-                  setPrice(e.target.value);
-                  setCreditPrice(String(Math.max(1, Math.round(Number(e.target.value) / 10))));
+              <div
+                style={{
+                  padding: "14px 16px",
+                  borderBottom: "1px solid var(--border)",
+                  background: "var(--soft-2)",
                 }}
-              />
-            </div>
-            <div className="field">
-              <label>Credits</label>
-              <input
-                type="number"
-                min="1"
-                value={creditPrice}
-                onChange={(e) => setCreditPrice(e.target.value)}
-              />
-            </div>
-          </div>
+              >
+                <div style={{ fontSize: "0.75rem", color: "var(--muted)", fontWeight: 700, textTransform: "uppercase" }}>
+                  Step 2 — Manuscript Stats
+                </div>
+                <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6 }}>
+                  <div>
+                    <span style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--text)" }}>{totalWords}</span>
+                    <span style={{ fontSize: "0.72rem", color: "var(--muted)", marginLeft: 4 }}>Words</span>
+                  </div>
+                  <div>
+                    <span style={{ fontSize: "1.1rem", fontWeight: 800, color: "var(--text)" }}>{totalPages}</span>
+                    <span style={{ fontSize: "0.72rem", color: "var(--muted)", marginLeft: 4 }}>Pages</span>
+                  </div>
+                </div>
+              </div>
 
-          <div className="field">
-            <label>Book Cover Image</label>
-            <DropZone
-              currentUrl={
-                coverFile
-                  ? URL.createObjectURL(coverFile)
-                  : coverImage
-                  ? coverImage.startsWith("http")
-                    ? coverImage
-                    : `${SERVER_URL}${coverImage}`
-                  : null
-              }
-              onFile={(file) => setCoverFile(file)}
-              label="Upload book cover"
-            />
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  padding: "12px 16px 8px",
+                }}
+              >
+                <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase" }}>
+                  Chapters ({chapters.length})
+                </span>
+                {!isReadOnly && (
+                  <button
+                    type="button"
+                    onClick={handleAddChapter}
+                    className="btn btn-soft btn-sm"
+                    style={{ padding: "4px 8px", fontSize: "0.75rem", display: "flex", alignItems: "center", gap: 4 }}
+                    title="Add new chapter"
+                  >
+                    <PlusIcon size={13} /> Chapter
+                  </button>
+                )}
+              </div>
+
+              <div style={{ flex: 1, padding: "0 8px 16px" }}>
+                {chapters.map((ch, idx) => {
+                  const isActive = activeChapterIdx === idx;
+                  return (
+                    <div
+                      key={idx}
+                      onClick={() => setActiveChapterIdx(idx)}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        padding: "10px 12px",
+                        borderRadius: 10,
+                        marginBottom: 6,
+                        cursor: "pointer",
+                        background: isActive ? "#e0f2fe" : "transparent",
+                        color: isActive ? "#0369a1" : "var(--text)",
+                        border: isActive ? "1px solid #bae6fd" : "1px solid transparent",
+                        transition: "all 0.15s ease",
+                      }}
+                    >
+                      <div style={{ minWidth: 0, flex: 1 }}>
+                        <div style={{ fontSize: "0.84rem", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                          {ch.title || `Chapter ${idx + 1}`}
+                        </div>
+                        <div style={{ fontSize: "0.68rem", opacity: 0.8, marginTop: 2 }}>
+                          Page {ch.chapterNumber} • ~{ch.pagesCount || 1} pgs
+                        </div>
+                      </div>
+
+                      {!isReadOnly && chapters.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteChapter(idx);
+                          }}
+                          style={{
+                            background: "transparent",
+                            border: "none",
+                            color: isActive ? "#dc2626" : "var(--muted)",
+                            cursor: "pointer",
+                            padding: 4,
+                          }}
+                          title="Delete Chapter"
+                        >
+                          <TrashIcon size={14} />
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </aside>
+
+            <main style={{ flex: 1, display: "flex", flexDirection: "column", padding: "16px 20px", overflowY: "auto" }}>
+              <div style={{ marginBottom: 12 }}>
+                <input
+                  type="text"
+                  disabled={isReadOnly}
+                  value={currentChapter.title}
+                  onChange={(e) => handleChapterTitleChange(e.target.value)}
+                  placeholder="Chapter Title..."
+                  style={{
+                    fontSize: "1.25rem",
+                    fontWeight: 800,
+                    width: "100%",
+                    padding: "8px 12px",
+                    border: "1px solid var(--border)",
+                    borderRadius: 10,
+                    background: "var(--surface)",
+                    color: "var(--text)",
+                  }}
+                />
+              </div>
+
+              <QuillEditor
+                key={`${bookId || "new"}-${activeChapterIdx}`}
+                value={currentChapter.content}
+                onChange={handleContentChange}
+                placeholder={`Write content for ${currentChapter.title}...`}
+              />
+            </main>
           </div>
-        </Modal>
+        </div>
       )}
 
-      {/* ── STEP 3 MODAL: Finalize & Exact Reader-Side Preview ── */}
-      {showFinalizeModal && (
-        <Modal
-          title={
-            isReadOnly
-              ? `Reader Preview: ${title}`
-              : `Step 3 of 4: Finalize & Reader Preview`
-          }
-          maxWidth="920px"
-          onClose={() => setShowFinalizeModal(false)}
-          footer={
-            <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center", flexWrap: "wrap", gap: 10 }}>
+      {/* ══════════════════════════════════════════════════════════════
+          STEP 3 FULL PAGE VIEW: Finalize & Exact Reader-Side Preview
+      ══════════════════════════════════════════════════════════════ */}
+      {currentStep === 3 && (
+        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+          <div
+            className="card"
+            style={{
+              padding: "14px 20px",
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              flexWrap: "wrap",
+              gap: 12,
+            }}
+          >
+            <div>
+              <span className="badge" style={{ marginBottom: 4 }}>Step 3 of 4</span>
+              <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Finalize & Reader-Side Preview</h3>
+              <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                Verify exactly how readers will view your book before sending it for Admin review.
+              </span>
+            </div>
+
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
               <button
                 type="button"
                 className="btn btn-soft btn-sm"
-                onClick={() => setShowFinalizeModal(false)}
+                onClick={() => setCurrentStep(2)}
               >
-                {isReadOnly ? "Close Preview" : "← Back to Step 2: Edit Chapters"}
+                ← Back to Step 2: Edit Chapters
               </button>
 
               {!isReadOnly && (
@@ -915,27 +959,25 @@ export default function EditorCreateBook() {
                     border: "1px solid #a7f3d0",
                     boxShadow: "none",
                     fontWeight: 700,
-                    padding: "8px 18px",
                   }}
-                  onClick={() => {
-                    setShowFinalizeModal(false);
-                    setShowSubmitModal(true);
-                  }}
+                  onClick={() => setCurrentStep(4)}
                 >
                   Proceed to Step 4: Send for Review →
                 </button>
               )}
             </div>
-          }
-        >
+          </div>
+
+          {/* Full-Page Reader Canvas */}
           <div
             style={{
-              borderRadius: 12,
+              borderRadius: 14,
               overflow: "hidden",
               border: `1px solid ${currentReaderTheme.border}`,
               background: currentReaderTheme.bg,
               color: currentReaderTheme.text,
               transition: "all 0.2s ease",
+              boxShadow: "var(--shadow)",
             }}
           >
             {/* Exact BookReader Top Control Bar */}
@@ -944,7 +986,7 @@ export default function EditorCreateBook() {
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                padding: "12px 20px",
+                padding: "14px 24px",
                 background: currentReaderTheme.paper,
                 borderBottom: `1px solid ${currentReaderTheme.border}`,
                 flexWrap: "wrap",
@@ -952,8 +994,8 @@ export default function EditorCreateBook() {
               }}
             >
               <div>
-                <div style={{ fontWeight: 700, fontSize: "0.95rem" }}>{title || "Untitled Manuscript"}</div>
-                <div style={{ fontSize: "0.75rem", opacity: 0.75 }}>By {author || user?.name}</div>
+                <div style={{ fontWeight: 700, fontSize: "1rem" }}>{title || "Untitled Manuscript"}</div>
+                <div style={{ fontSize: "0.78rem", opacity: 0.75 }}>By {author || user?.name}</div>
               </div>
 
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -961,7 +1003,7 @@ export default function EditorCreateBook() {
                   type="button"
                   onClick={() => setPreviewFontSize((s) => Math.max(14, s - 2))}
                   style={{
-                    padding: "4px 9px",
+                    padding: "4px 10px",
                     borderRadius: 6,
                     cursor: "pointer",
                     background: currentReaderTheme.bg,
@@ -971,12 +1013,12 @@ export default function EditorCreateBook() {
                 >
                   A-
                 </button>
-                <span style={{ fontSize: "0.8rem", minWidth: 22, textAlign: "center" }}>{previewFontSize}</span>
+                <span style={{ fontSize: "0.82rem", minWidth: 24, textAlign: "center" }}>{previewFontSize}</span>
                 <button
                   type="button"
                   onClick={() => setPreviewFontSize((s) => Math.min(26, s + 2))}
                   style={{
-                    padding: "4px 9px",
+                    padding: "4px 10px",
                     borderRadius: 6,
                     cursor: "pointer",
                     background: currentReaderTheme.bg,
@@ -992,7 +1034,7 @@ export default function EditorCreateBook() {
                   onChange={(e) => setPreviewTheme(e.target.value)}
                   style={{
                     width: "auto",
-                    padding: "4px 10px",
+                    padding: "5px 10px",
                     borderRadius: 6,
                     background: currentReaderTheme.bg,
                     color: currentReaderTheme.text,
@@ -1006,13 +1048,13 @@ export default function EditorCreateBook() {
               </div>
             </div>
 
-            {/* Exact BookReader Content Canvas */}
+            {/* Exact BookReader Content Area */}
             <div
               style={{
-                maxWidth: 740,
+                maxWidth: 780,
                 margin: "0 auto",
-                padding: "32px 24px",
-                minHeight: 300,
+                padding: "36px 24px",
+                minHeight: 380,
                 fontSize: `${previewFontSize}px`,
                 lineHeight: 1.8,
                 fontFamily: "Georgia, serif",
@@ -1021,16 +1063,16 @@ export default function EditorCreateBook() {
               <div
                 style={{
                   opacity: 0.65,
-                  fontSize: "0.82rem",
+                  fontSize: "0.84rem",
                   textTransform: "uppercase",
                   letterSpacing: "1px",
-                  marginBottom: 10,
+                  marginBottom: 12,
                 }}
               >
                 Chapter {previewPage} of {chapters.length}
               </div>
 
-              <h2 style={{ marginBottom: 18, fontSize: "1.4em", fontFamily: "inherit" }}>
+              <h2 style={{ marginBottom: 20, fontSize: "1.4em", fontFamily: "inherit" }}>
                 {activePreviewChapter?.title || `Chapter ${previewPage}`}
               </h2>
 
@@ -1048,7 +1090,7 @@ export default function EditorCreateBook() {
                 display: "flex",
                 justifyContent: "space-between",
                 alignItems: "center",
-                padding: "12px 20px",
+                padding: "14px 24px",
                 background: currentReaderTheme.paper,
                 borderTop: `1px solid ${currentReaderTheme.border}`,
               }}
@@ -1062,7 +1104,7 @@ export default function EditorCreateBook() {
                 ← Previous Chapter
               </button>
 
-              <span style={{ fontSize: "0.82rem", opacity: 0.85 }}>
+              <span style={{ fontSize: "0.85rem", opacity: 0.85 }}>
                 Chapter {previewPage} / {chapters.length}
               </span>
 
@@ -1076,29 +1118,125 @@ export default function EditorCreateBook() {
               </button>
             </div>
           </div>
-        </Modal>
+        </div>
       )}
 
-      {/* ── STEP 4 MODAL: Send for Review Confirmation ── */}
-      {showSubmitModal && (
-        <Modal
-          title="Step 4 of 4: Send Manuscript for Review"
-          onClose={() => setShowSubmitModal(false)}
-          footer={
-            <div style={{ display: "flex", justifyContent: "space-between", width: "100%", alignItems: "center" }}>
-              <button
-                type="button"
-                className="btn btn-soft btn-sm"
-                onClick={() => {
-                  setShowSubmitModal(false);
-                  setShowFinalizeModal(true);
+      {/* ══════════════════════════════════════════════════════════════
+          STEP 4 FULL PAGE VIEW: Send for Review Summary & Submit
+      ══════════════════════════════════════════════════════════════ */}
+      {currentStep === 4 && (
+        <div
+          className="card"
+          style={{ maxWidth: 740, width: "100%", margin: "8px auto", padding: "28px 30px" }}
+        >
+          <span className="badge" style={{ marginBottom: 8 }}>Step 4 of 4</span>
+          <h2 style={{ margin: "4px 0 6px", fontSize: "1.4rem" }}>
+            {status === "published"
+              ? "Book Published in Store"
+              : status === "submitted"
+              ? "Manuscript Submitted for Admin Review"
+              : "Final Review & Submit to Admin"}
+          </h2>
+          <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginBottom: 22 }}>
+            {isReadOnly
+              ? "This manuscript has completed submission and is locked from edits."
+              : "Review your book summary below and submit it to the Store Administrator for publishing."}
+          </p>
+
+          {/* Book Summary Card */}
+          <div
+            style={{
+              display: "flex",
+              gap: 18,
+              padding: "18px 20px",
+              borderRadius: 14,
+              background: "var(--soft-2)",
+              border: "1px solid var(--border)",
+              alignItems: "center",
+              flexWrap: "wrap",
+              marginBottom: 20,
+            }}
+          >
+            {coverPreviewUrl ? (
+              <img
+                src={coverPreviewUrl}
+                alt={title}
+                style={{
+                  width: 72,
+                  height: 100,
+                  objectFit: "cover",
+                  borderRadius: 8,
+                  border: "1px solid var(--border)",
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: 72,
+                  height: 100,
+                  borderRadius: 8,
+                  background: "linear-gradient(135deg, #0284c7, #0d9488)",
+                  color: "#ffffff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "1.8rem",
+                  fontWeight: 800,
                 }}
               >
-                ← Back to Step 3: Preview
-              </button>
+                {(title || "B").charAt(0).toUpperCase()}
+              </div>
+            )}
+
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div style={{ fontWeight: 800, fontSize: "1.15rem", color: "var(--text)" }}>
+                {title || "Untitled Manuscript"}
+              </div>
+              <div style={{ fontSize: "0.86rem", color: "var(--muted)", marginTop: 4 }}>
+                By <strong style={{ color: "var(--text)" }}>{author || user?.name}</strong> • {category}
+              </div>
+              <div style={{ display: "flex", gap: 14, flexWrap: "wrap", fontSize: "0.82rem", color: "var(--muted)", marginTop: 10 }}>
+                <span><strong style={{ color: "var(--text)" }}>{chapters.length}</strong> Chapter(s)</span>
+                <span><strong style={{ color: "var(--text)" }}>{totalWords}</strong> Words</span>
+                <span><strong style={{ color: "var(--text)" }}>~{totalPages}</strong> Page(s)</span>
+                <span><strong style={{ color: "var(--primary)" }}>₹{price}</strong> Lifetime • {creditPrice} Credits</span>
+              </div>
+            </div>
+          </div>
+
+          <ul style={{ fontSize: "0.86rem", color: "var(--muted)", margin: "0 0 24px", paddingLeft: 20, lineHeight: 1.75 }}>
+            <li>Submit karne ke baad Admin ke review tak chapters edit-locked rahenge.</li>
+            <li>Admin ke "Read & Review" aur "Approve" karne par book Live Store me publish hogi.</li>
+            <li>Agar revisions chahiye hongi toh book "Changes Needed" status ke sath wapas aayegi.</li>
+          </ul>
+
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              paddingTop: 18,
+              borderTop: "1px solid var(--border)",
+              flexWrap: "wrap",
+              gap: 10,
+            }}
+          >
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => setCurrentStep(3)}
+            >
+              ← Back to Step 3: Reader Preview
+            </button>
+
+            {isReadOnly ? (
+              <Link to="/editor/manuscripts" className="btn">
+                Go to My Manuscripts →
+              </Link>
+            ) : (
               <button
                 type="button"
-                className="btn btn-sm"
+                className="btn"
                 disabled={saving}
                 style={{
                   background: "#d1fae5",
@@ -1111,36 +1249,12 @@ export default function EditorCreateBook() {
               >
                 {saving ? "Submitting..." : "Confirm & Send for Review"}
               </button>
-            </div>
-          }
-        >
-          <div
-            style={{
-              padding: "14px 16px",
-              borderRadius: 12,
-              background: "var(--soft-2)",
-              border: "1px solid var(--border)",
-              marginBottom: 14,
-            }}
-          >
-            <div style={{ fontWeight: 800, fontSize: "1rem", color: "var(--text)" }}>{title}</div>
-            <div style={{ fontSize: "0.84rem", color: "var(--muted)", marginTop: 4 }}>
-              By <strong>{author}</strong> • {category} • {chapters.length} Chapter(s) • ~{totalPages} Page(s)
-            </div>
-            <div style={{ fontSize: "0.82rem", color: "var(--primary)", fontWeight: 700, marginTop: 6 }}>
-              ₹{price} Lifetime • {creditPrice} Credits
-            </div>
+            )}
           </div>
-
-          <ul style={{ fontSize: "0.85rem", color: "var(--muted)", margin: 0, paddingLeft: 20, lineHeight: 1.7 }}>
-            <li>Review ke dauran chapters lock ho jayenge.</li>
-            <li>Admin approve karega toh book seedha Live Store me publish ho jayegi.</li>
-            <li>Agar changes chahiye honge toh feedback ke sath "Changes Needed" tab me aayegi.</li>
-          </ul>
-        </Modal>
+        </div>
       )}
 
-      {/* ── Modal: Reader Analytics Graph (Day / Week / Month) ── */}
+      {/* ── Optional Utility Modal: Reader Analytics Graph ── */}
       {showAnalyticsModal && (
         <Modal
           title="Reader Engagement Graph"
