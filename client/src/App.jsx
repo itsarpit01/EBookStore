@@ -2,6 +2,7 @@ import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
 import AppLayout from "./components/AppLayout";
+import LandingPage from "./pages/LandingPage";
 import Login from "./pages/Login";
 import Register from "./pages/Register";
 import ForgotPassword from "./pages/ForgotPassword";
@@ -36,7 +37,7 @@ import BookReader from "./pages/BookReader";
 function RootRedirect() {
   const { isAuthenticated, user, loading } = useAuth();
   if (loading) return null;
-  if (!isAuthenticated) return <Navigate to="/login" replace />;
+  if (!isAuthenticated) return <LandingPage />;
   if (user.role === "librarian") return <Navigate to="/librarian" replace />;
   if (user.role === "editor") return <Navigate to="/editor" replace />;
   return <Navigate to="/purchaser" replace />;

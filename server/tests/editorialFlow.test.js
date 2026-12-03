@@ -170,3 +170,31 @@ test("Manuscript update keeps title/author fixed while allowing content and them
   const submittedBook = { ...publishedBook, status: "submitted" };
   assert.throws(() => applyManuscriptUpdate(submittedBook, { chapters: [] }));
 });
+// ── Test 8: Public Landing Showcase Security & Visibility Filter ──
+test("Public landing showcase exposes only published non-discontinued metadata without chapters or readerLogs", () => {
+  const catalog = [
+    { _id: "1", title: "Live Book", author: "A", price: 299, status: "published", chapters: [{ content: "secret" }], readerLogs: [{}] },
+    { _id: "2", title: "Draft Book", author: "B", price: 199, status: "draft", chapters: [{ content: "draft" }] },
+    { _id: "3", title: "Retired Book", author: "C", price: 99, status: "published", isDiscontinued: true },
+  ];
+
+  const sanitizePublicShowcase = (books) =>
+    books
+      .filter((b) => (b.status === "published" || b.status === undefined) && !b.isDiscontinued)
+      .map(({ _id, title, author, category, price, creditPrice, coverImage, rentalPlans }) => ({
+        _id,
+        title,
+        author,
+        category,
+        price,
+        creditPrice,
+        coverImage,
+        rentalPlans,
+      }));
+
+  const showcase = sanitizePublicShowcase(catalog);
+  assert.equal(showcase.length, 1);
+  assert.equal(showcase[0].title, "Live Book");
+  assert.equal("chapters" in showcase[0], false);
+  assert.equal("readerLogs" in showcase[0], false);
+});

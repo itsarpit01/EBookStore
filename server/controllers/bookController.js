@@ -501,3 +501,24 @@ export const logBookRead = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+// GET /api/public/showcase (Public Landing Page — No auth required, metadata only)
+export const getPublicShowcase = async (req, res) => {
+  try {
+    const filter = {
+      $or: [{ status: "published" }, { status: { $exists: false } }],
+      isDiscontinued: { $ne: true },
+    };
+
+    const [books, totalPublished] = await Promise.all([
+      Book.find(filter)
+        .select("title author category price creditPrice coverImage rentalPlans createdAt")
+        .sort({ createdAt: -1 })
+        .limit(6),
+      Book.countDocuments(filter),
+    ]);
+
+    res.json({ books, totalPublished });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to load showcase books", error: err.message });
+  }
+};
