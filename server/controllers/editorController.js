@@ -1,4 +1,16 @@
+import fs from "fs";
+import path from "path";
 import Book from "../models/Book.js";
+
+const UPLOADS_DIR = path.resolve(process.cwd(), "uploads");
+
+// Safely delete an old local uploaded cover image inside /uploads
+const removeUploadedFile = (relPath) => {
+  if (!relPath) return;
+  const full = path.resolve(process.cwd(), "." + relPath);
+  if (!full.startsWith(UPLOADS_DIR + path.sep)) return;
+  fs.unlink(full, () => {});
+};
 
 // Helper: Safely get logged-in User ID (JWT payload uses req.user.id)
 const getUserId = (req) => String(req.user?.id || req.user?._id || "");
@@ -114,7 +126,7 @@ export const getManuscriptById = async (req, res) => {
   }
 };
 
-// ── 4. Save/Update Manuscript Draft or Live Published Book ──
+// ── 4. Save/Update Manuscript Content, Theme, Pricing & Cover (Title & Author stay fixed) ──
 export const updateManuscript = async (req, res) => {
   try {
     const book = await Book.findById(req.params.id);
@@ -127,13 +139,7 @@ export const updateManuscript = async (req, res) => {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    // Sirf jab book Admin Review ('submitted') me ho tab edit locked rahegi;
-    // Published books ka content, theme, pricing & cover author kabhi bhi update kar sakta hai
-    if (book.status === "submitted") {
-      return res.status(400).json({ message: "Manuscripts under admin review cannot be edited until reviewed." });
-    }
-
-    const { category, price, creditPrice, chapters, readerSettings } = req.body;
+    const { category, price, creditPrice, chapters, readerSettings, removeCover } = req.body;
 
     // Book Title & Author Name create hone ke baad fixed rahenge (immutable)
     if (category) book.category = category.trim();
@@ -156,17 +162,26 @@ export const updateManuscript = async (req, res) => {
     }
 
     if (req.file) {
+      removeUploadedFile(book.coverImage);
       book.coverImage = `/uploads/books/${req.file.filename}`;
+    } else if (removeCover === true || removeCover === "true") {
+      removeUploadedFile(book.coverImage);
+      book.coverImage = "";
     }
 
-    // Agar rejected thi aur user ne edit kiya toh wapas draft ho jayegi; published live hi rahegi
+    // Agar rejected thi aur user ne edit kiya toh wapas draft ho jayegi; published/submitted same rahengi
     if (book.status === "rejected") {
       book.status = "draft";
     }
 
     await book.save();
     res.json({
-      message: book.status === "published" ? "Published book updates saved" : "Manuscript draft saved",
+      message:
+        book.status === "published"
+          ? "Published book updates saved"
+          : book.status === "submitted"
+          ? "Submitted manuscript updates saved"
+          : "Manuscript draft saved",
       book,
     });
   } catch (err) {

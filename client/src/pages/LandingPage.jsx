@@ -1,14 +1,230 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import api, { getImageUrl } from "../api/axios";
-import { BookIcon, CheckIcon } from "../components/Icons";
+import { MEMBERSHIP_TIERS } from "../utils/membershipConfig";
+import { CheckIcon } from "../components/Icons";
+
+const BOOK_JACKETS = [
+  { bg: "#143d3b", band: "#f4efe6", bandText: "#142625", accent: "#0d9488", text: "#f4efe6" },
+  { bg: "#1e3a5f", band: "#f8fafc", bandText: "#0f172a", accent: "#0284c7", text: "#e2e8f0" },
+  { bg: "#5c2b29", band: "#fbf5ed", bandText: "#3b1716", accent: "#d97706", text: "#f5ebe0" },
+  { bg: "#273b2c", band: "#f5f5ef", bandText: "#162419", accent: "#10b981", text: "#e6efe8" },
+  { bg: "#2e294e", band: "#f7f4fb", bandText: "#1b1633", accent: "#38bdf8", text: "#ede9fe" },
+  { bg: "#3f2e21", band: "#faf4ec", bandText: "#261a11", accent: "#f59e0b", text: "#f5ebe0" },
+];
+
+function BookJacketArt({ book, index = 0, compact = false }) {
+  const coverUrl = getImageUrl(book?.coverImage);
+  const palette = BOOK_JACKETS[index % BOOK_JACKETS.length];
+  const [imgError, setImgError] = useState(false);
+  const [isLandscape, setIsLandscape] = useState(false);
+
+  if (coverUrl && !imgError) {
+    return (
+      <div
+        style={{
+          width: "100%",
+          height: "100%",
+          position: "relative",
+          background: palette.bg,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: isLandscape ? "space-between" : "center",
+          padding: isLandscape ? (compact ? "14px 14px 12px 20px" : "18px 18px 14px 22px") : 0,
+          boxSizing: "border-box",
+        }}
+      >
+        {isLandscape && (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              fontSize: "0.62rem",
+              fontWeight: 700,
+              letterSpacing: "0.12em",
+              textTransform: "uppercase",
+              color: palette.text,
+              opacity: 0.78,
+              marginBottom: 8,
+            }}
+          >
+            <span>{(book?.category || "Edition").split("&")[0].trim()}</span>
+            <span>No. 0{index + 1}</span>
+          </div>
+        )}
+
+        <img
+          src={coverUrl}
+          alt={book?.title || "Book cover"}
+          onLoad={(e) => {
+            const { naturalWidth, naturalHeight } = e.currentTarget;
+            setIsLandscape(naturalWidth > naturalHeight * 1.05);
+          }}
+          onError={() => setImgError(true)}
+          style={{
+            width: "100%",
+            height: isLandscape ? "auto" : "100%",
+            maxHeight: isLandscape ? "68%" : "100%",
+            objectFit: isLandscape ? "contain" : "cover",
+            borderRadius: isLandscape ? 4 : 0,
+            boxShadow: isLandscape ? "0 6px 16px rgba(0, 0, 0, 0.28)" : "none",
+            display: "block",
+          }}
+        />
+
+        {isLandscape && (
+          <div style={{ marginTop: 8 }}>
+            <div
+              style={{
+                fontFamily: "Georgia, 'Times New Roman', serif",
+                fontSize: compact ? "0.9rem" : "1.02rem",
+                fontWeight: 700,
+                color: palette.text,
+                whiteSpace: "nowrap",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+              }}
+            >
+              {book?.title}
+            </div>
+            <div style={{ fontSize: "0.7rem", color: palette.text, opacity: 0.75 }}>
+              {book?.author}
+            </div>
+          </div>
+        )}
+
+        {/* Subtle book spine crease overlay */}
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            background:
+              "linear-gradient(90deg, rgba(0,0,0,0.34) 0%, rgba(255,255,255,0.12) 4%, rgba(0,0,0,0) 10%)",
+            pointerEvents: "none",
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div
+      style={{
+        width: "100%",
+        height: "100%",
+        background: palette.bg,
+        color: palette.text,
+        position: "relative",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        padding: compact ? "16px 16px 14px 20px" : "22px 20px 18px 24px",
+        boxSizing: "border-box",
+      }}
+    >
+      {/* Left Spine Crease */}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          left: 0,
+          width: 14,
+          background:
+            "linear-gradient(90deg, rgba(0,0,0,0.32) 0%, rgba(255,255,255,0.12) 65%, rgba(0,0,0,0.15) 100%)",
+          pointerEvents: "none",
+        }}
+      />
+
+      {/* Top Edition Mark */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          fontSize: "0.62rem",
+          fontWeight: 700,
+          letterSpacing: "0.12em",
+          textTransform: "uppercase",
+          opacity: 0.78,
+        }}
+      >
+        <span>{(book?.category || "Edition").split("&")[0].trim()}</span>
+        <span>No. 0{index + 1}</span>
+      </div>
+
+      {/* Classic Editorial Center Band */}
+      <div
+        style={{
+          background: palette.band,
+          color: palette.bandText,
+          padding: compact ? "14px 12px" : "18px 16px",
+          borderRadius: 4,
+          borderLeft: `4px solid ${palette.accent}`,
+          boxShadow: "0 4px 12px rgba(0, 0, 0, 0.16)",
+        }}
+      >
+        <div
+          style={{
+            fontFamily: "Georgia, 'Times New Roman', serif",
+            fontSize: compact ? "1.02rem" : "1.25rem",
+            fontWeight: 700,
+            lineHeight: 1.24,
+            marginBottom: 6,
+            display: "-webkit-box",
+            WebkitLineClamp: 3,
+            WebkitBoxOrient: "vertical",
+            overflow: "hidden",
+          }}
+        >
+          {book?.title || "Untitled Book"}
+        </div>
+        <div
+          style={{
+            fontSize: "0.74rem",
+            fontWeight: 600,
+            opacity: 0.75,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {book?.author || "ReadHub Author"}
+        </div>
+      </div>
+
+      {/* Bottom Press Colophon */}
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          fontSize: "0.64rem",
+          letterSpacing: "0.1em",
+          textTransform: "uppercase",
+          opacity: 0.75,
+        }}
+      >
+        <span>ReadHub Press</span>
+        <span>E-Book</span>
+      </div>
+    </div>
+  );
+}
+
+const MEMBERSHIP_LIST = [
+  MEMBERSHIP_TIERS.free,
+  MEMBERSHIP_TIERS.premium,
+  MEMBERSHIP_TIERS.ultimate,
+];
 
 export default function LandingPage() {
   const [books, setBooks] = useState([]);
   const [totalPublished, setTotalPublished] = useState(0);
   const [loading, setLoading] = useState(true);
   const [selectedBook, setSelectedBook] = useState(null);
-  const [selectedPlan, setSelectedPlan] = useState("lifetime");
+  const [selectedTier, setSelectedTier] = useState("premium");
+  const [hoveredId, setHoveredId] = useState(null);
 
   const booksSectionRef = useRef(null);
   const membershipSectionRef = useRef(null);
@@ -34,82 +250,31 @@ export default function LandingPage() {
 
   const handleBookSelect = (book) => {
     setSelectedBook(book);
-    setSelectedPlan("lifetime");
     scrollToSection(membershipSectionRef);
   };
 
-  const plans = [
-    {
-      key: "day",
-      name: "1-Day Reader Pass",
-      price: selectedBook?.rentalPlans?.day?.inr ?? 20,
-      credits: 10,
-      duration: "24 Hours",
-      badge: "Quick Read",
-      features: [
-        "Instant in-browser book reader",
-        "Relative font scaling (80% – 150%)",
-        "Author-curated Light / Dark / Custom themes",
-      ],
-    },
-    {
-      key: "week",
-      name: "7-Day Weekly Pass",
-      price: selectedBook?.rentalPlans?.week?.inr ?? 70,
-      credits: 50,
-      duration: "7 Days",
-      badge: "Short Sprint",
-      features: [
-        "Full week uninterrupted chapter access",
-        "Switch seamlessly across devices",
-        "Track reading progress in your shelf",
-      ],
-    },
-    {
-      key: "year",
-      name: "1-Year Annual Pass",
-      price: selectedBook?.rentalPlans?.year?.inr ?? 299,
-      credits: 70,
-      duration: "365 Days",
-      badge: "Popular",
-      features: [
-        "Full year digital access to unlocked books",
-        "Priority reader support & notifications",
-        "Great value for multi-chapter technical books",
-      ],
-    },
-    {
-      key: "lifetime",
-      name: "Lifetime Ownership",
-      price: selectedBook?.price ?? 499,
-      credits: 150,
-      duration: "Forever",
-      badge: "Best Value",
-      highlight: true,
-      features: [
-        "Permanent ownership on your Digital Shelf",
-        "Includes all future author chapter updates",
-        "100 Free Starter Credits when you Sign Up",
-      ],
-    },
-  ];
+  const leadIndex = selectedBook
+    ? Math.max(0, books.findIndex((b) => b._id === selectedBook._id))
+    : 0;
+  const leadBook = selectedBook || books[0] || null;
+  const activePlan = MEMBERSHIP_TIERS[selectedTier] || MEMBERSHIP_TIERS.premium;
 
   return (
     <div style={{ minHeight: "100vh", background: "var(--bg)", color: "var(--text)" }}>
-      {/* ── Top Public Navbar ── */}
+      {/* ── Minimal Editorial Top Bar ── */}
       <header
         style={{
           position: "sticky",
           top: 0,
           zIndex: 50,
           background: "var(--glass-bg)",
-          backdropFilter: "blur(12px)",
+          backdropFilter: "blur(10px)",
           borderBottom: "1px solid var(--border)",
         }}
       >
         <div
           style={{
-            maxWidth: 1200,
+            maxWidth: 1140,
             margin: "0 auto",
             padding: "14px 24px",
             display: "flex",
@@ -119,561 +284,677 @@ export default function LandingPage() {
             flexWrap: "wrap",
           }}
         >
-          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div
+          <div style={{ display: "flex", alignItems: "baseline", gap: 12 }}>
+            <span
               style={{
-                width: 38,
-                height: 38,
-                borderRadius: 10,
-                background: "linear-gradient(135deg, #0ea5e9, #0284c7 60%, #0d9488)",
-                color: "#ffffff",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                boxShadow: "0 4px 12px rgba(2, 132, 199, 0.25)",
+                fontFamily: "Georgia, 'Times New Roman', serif",
+                fontWeight: 700,
+                fontSize: "1.35rem",
+                letterSpacing: "-0.02em",
+                color: "var(--text)",
               }}
             >
-              <BookIcon size={20} />
-            </div>
-            <div>
-              <div style={{ fontWeight: 800, fontSize: "1.1rem", lineHeight: 1.1 }}>ReadHub</div>
-              <div style={{ fontSize: "0.72rem", color: "var(--muted)", fontWeight: 600 }}>
-                Digital E-Book Store
-              </div>
-            </div>
+              ReadHub
+            </span>
+            <span
+              style={{
+                fontSize: "0.78rem",
+                color: "var(--muted)",
+                borderLeft: "1px solid var(--border)",
+                paddingLeft: 12,
+              }}
+            >
+              Digital Bookshop &amp; Press
+            </span>
           </div>
 
-          <nav style={{ display: "flex", alignItems: "center", gap: 18, flexWrap: "wrap" }}>
+          <nav style={{ display: "flex", alignItems: "center", gap: 20, flexWrap: "wrap" }}>
             <button
               type="button"
               onClick={() => scrollToSection(booksSectionRef)}
               style={{
-                background: "transparent",
+                background: "none",
                 border: "none",
-                color: "var(--text)",
-                fontWeight: 600,
+                color: "var(--muted)",
                 fontSize: "0.88rem",
+                fontWeight: 600,
                 cursor: "pointer",
+                padding: 0,
               }}
             >
-              Explore Books
+              Catalog
             </button>
             <button
               type="button"
               onClick={() => scrollToSection(membershipSectionRef)}
               style={{
-                background: "transparent",
+                background: "none",
                 border: "none",
-                color: "var(--text)",
-                fontWeight: 600,
+                color: "var(--muted)",
                 fontSize: "0.88rem",
+                fontWeight: 600,
                 cursor: "pointer",
+                padding: 0,
               }}
             >
-              Membership Plans
+              Membership
             </button>
-            <Link to="/login" className="btn btn-soft btn-sm">
-              Sign In
-            </Link>
-            <Link
-              to="/register"
-              className="btn btn-sm"
-              style={{
-                background: "#10b981",
-                borderColor: "#059669",
-                color: "#ffffff",
-                fontWeight: 700,
-              }}
-            >
-              Sign Up Free
-            </Link>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+              <Link
+                to="/login"
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: 8,
+                  border: "1px solid var(--border)",
+                  color: "var(--text)",
+                  fontSize: "0.84rem",
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                Sign In
+              </Link>
+              <Link
+                to="/register"
+                style={{
+                  padding: "7px 16px",
+                  borderRadius: 8,
+                  background: "var(--primary)",
+                  color: "#ffffff",
+                  fontSize: "0.84rem",
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                Create Account
+              </Link>
+            </div>
           </nav>
         </div>
       </header>
 
-      {/* ── Hero Section: About Our E-Book Store ── */}
-      <section style={{ maxWidth: 1200, margin: "0 auto", padding: "40px 24px 28px" }}>
+      {/* ── Asymmetric 2-Column Editorial Hero ── */}
+      <section
+        style={{
+          maxWidth: 1140,
+          margin: "0 auto",
+          padding: "56px 24px 48px",
+          borderBottom: "1px solid var(--border)",
+        }}
+      >
         <div
           style={{
-            borderRadius: 24,
-            background: "linear-gradient(135deg, #0f172a 0%, #0369a1 58%, #0d9488 100%)",
-            color: "#ffffff",
-            padding: "48px 36px",
-            boxShadow: "0 18px 40px -12px rgba(2, 132, 199, 0.35)",
-            border: "1px solid rgba(94, 234, 212, 0.25)",
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(300px, 1fr))",
+            gap: 48,
+            alignItems: "center",
           }}
         >
-          <span
-            style={{
-              display: "inline-block",
-              padding: "5px 14px",
-              borderRadius: 999,
-              background: "rgba(52, 211, 153, 0.18)",
-              border: "1px solid rgba(52, 211, 153, 0.45)",
-              color: "#a7f3d0",
-              fontSize: "0.75rem",
-              fontWeight: 700,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              marginBottom: 16,
-            }}
-          >
-            Modern Digital Library & Author Studio
-          </span>
-
-          <h1 style={{ fontSize: "clamp(1.9rem, 4vw, 2.85rem)", fontWeight: 800, lineHeight: 1.18, margin: "0 0 14px", maxWidth: 740 }}>
-            Read, Rent & Own Curated E-Books on ReadHub
-          </h1>
-
-          <p style={{ fontSize: "1.02rem", color: "#e0f2fe", maxWidth: 680, lineHeight: 1.65, margin: "0 0 26px" }}>
-            ReadHub is a clean digital e-book marketplace where readers unlock books with flexible
-            Day, Weekly, Yearly, or Lifetime plans—and authors publish rich chapters with custom
-            reader themes. Click any book below to explore plans and get started.
-          </p>
-
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-            <button
-              type="button"
-              onClick={() => scrollToSection(booksSectionRef)}
-              className="btn"
+          {/* Left: Editorial Typography */}
+          <div>
+            <div
               style={{
-                background: "#34d399",
-                color: "#042f2e",
-                borderColor: "#10b981",
-                fontWeight: 800,
+                fontSize: "0.74rem",
+                fontWeight: 700,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                color: "var(--primary)",
+                marginBottom: 14,
               }}
             >
-              Browse Featured Books ↓
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollToSection(membershipSectionRef)}
-              className="btn"
+              Digital E-Books &amp; Independent Authors
+            </div>
+
+            <h1
               style={{
-                background: "rgba(255, 255, 255, 0.12)",
-                color: "#ffffff",
-                border: "1px solid rgba(255, 255, 255, 0.3)",
+                fontFamily: "Georgia, 'Times New Roman', serif",
+                fontSize: "clamp(2.1rem, 4.2vw, 3.25rem)",
+                fontWeight: 700,
+                lineHeight: 1.12,
+                letterSpacing: "-0.025em",
+                margin: "0 0 18px",
+                color: "var(--text)",
               }}
             >
-              Explore Membership & Plans
-            </button>
+              Read deeply. Unlock with Membership, or publish your own.
+            </h1>
+
+            <p
+              style={{
+                fontSize: "1rem",
+                lineHeight: 1.7,
+                color: "var(--muted)",
+                margin: "0 0 28px",
+                maxWidth: 520,
+              }}
+            >
+              ReadHub pairs a calm, distraction-free reader with an open publishing studio.
+              Browse live titles below, pick a Free, Premium, or Ultimate membership plan, and
+              start with 100 free starter credits when you sign up.
+            </p>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                onClick={() => scrollToSection(booksSectionRef)}
+                style={{
+                  padding: "11px 22px",
+                  borderRadius: 8,
+                  border: "none",
+                  background: "var(--text)",
+                  color: "var(--bg)",
+                  fontSize: "0.9rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                }}
+              >
+                Explore the Shelf ↓
+              </button>
+
+              <button
+                type="button"
+                onClick={() => scrollToSection(membershipSectionRef)}
+                style={{
+                  background: "none",
+                  border: "none",
+                  color: "var(--primary)",
+                  fontSize: "0.9rem",
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  padding: "8px 4px",
+                  textDecoration: "underline",
+                  textUnderlineOffset: 4,
+                }}
+              >
+                Compare Membership Plans →
+              </button>
+            </div>
+
+            <div
+              style={{
+                display: "flex",
+                gap: 24,
+                flexWrap: "wrap",
+                marginTop: 32,
+                paddingTop: 20,
+                borderTop: "1px solid var(--border)",
+                fontSize: "0.82rem",
+                color: "var(--muted)",
+              }}
+            >
+              <span>
+                <strong style={{ color: "var(--text)" }}>
+                  {totalPublished > 0 ? totalPublished : "Curated"}
+                </strong>{" "}
+                Published Editions
+              </span>
+              <span>
+                <strong style={{ color: "var(--text)" }}>100</strong> Free Starter Credits
+              </span>
+              <span>
+                <strong style={{ color: "var(--text)" }}>Up to 35% Off</strong> With Membership
+              </span>
+            </div>
           </div>
 
-          {/* Highlights */}
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: "repeat(auto-fit, minmax(210px, 1fr))",
-              gap: 14,
-              marginTop: 32,
-              paddingTop: 24,
-              borderTop: "1px solid rgba(255, 255, 255, 0.16)",
-            }}
-          >
-            <div>
-              <div style={{ fontSize: "1.35rem", fontWeight: 800, color: "#a7f3d0" }}>
-                {totalPublished > 0 ? `${totalPublished}+ Live Books` : "Curated E-Books"}
+          {/* Right: Tactile Featured Edition Spotlight */}
+          <div style={{ display: "flex", justifyContent: "center" }}>
+            <div
+              onClick={() => (leadBook ? handleBookSelect(leadBook) : scrollToSection(membershipSectionRef))}
+              role="button"
+              tabIndex={0}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  leadBook ? handleBookSelect(leadBook) : scrollToSection(membershipSectionRef);
+                }
+              }}
+              style={{
+                width: "100%",
+                maxWidth: 340,
+                background: "var(--surface)",
+                border: "1px solid var(--border)",
+                borderRadius: 14,
+                padding: 18,
+                cursor: "pointer",
+                boxShadow: "var(--shadow)",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  fontSize: "0.7rem",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.08em",
+                  color: "var(--muted)",
+                  marginBottom: 12,
+                }}
+              >
+                <span>Featured Edition</span>
+                <span>{leadBook?.category || "Digital Library"}</span>
               </div>
-              <div style={{ fontSize: "0.82rem", color: "#bae6fd" }}>
-                Published manuscripts across Tech, Fiction & Business
+
+              <div
+                style={{
+                  height: 310,
+                  borderRadius: "4px 10px 10px 4px",
+                  overflow: "hidden",
+                  boxShadow: "4px 4px 0 rgba(255,255,255,0.1), 0 12px 24px rgba(0,0,0,0.28)",
+                  marginBottom: 14,
+                }}
+              >
+                <BookJacketArt book={leadBook} index={leadIndex} />
               </div>
-            </div>
-            <div>
-              <div style={{ fontSize: "1.35rem", fontWeight: 800, color: "#a7f3d0" }}>
-                100 Free Credits
-              </div>
-              <div style={{ fontSize: "0.82rem", color: "#bae6fd" }}>
-                Instant starter credits on new Reader account Sign Up
-              </div>
-            </div>
-            <div>
-              <div style={{ fontSize: "1.35rem", fontWeight: 800, color: "#a7f3d0" }}>
-                Reader + Author Studio
-              </div>
-              <div style={{ fontSize: "0.82rem", color: "#bae6fd" }}>
-                Join as a Reader or publish your own book as an Author
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+                  <strong style={{ color: "var(--text)" }}>₹{leadBook?.price ?? 299}</strong> · Save up to 35% with Membership
+                </div>
+                <span style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--primary)" }}>
+                  View Plans →
+                </span>
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* ── Featured Books Showcase (Click -> Smooth Scroll to Membership & Plans) ── */}
+      {/* ── Bookshelf Section: Tactile Distinct Book Jackets ── */}
       <section
         id="featured-books"
         ref={booksSectionRef}
-        style={{ maxWidth: 1200, margin: "0 auto", padding: "32px 24px" }}
+        style={{
+          maxWidth: 1140,
+          margin: "0 auto",
+          padding: "52px 24px",
+          borderBottom: "1px solid var(--border)",
+        }}
       >
-        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginBottom: 20, flexWrap: "wrap", gap: 12 }}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "flex-end",
+            marginBottom: 28,
+            flexWrap: "wrap",
+            gap: 12,
+          }}
+        >
           <div>
-            <span className="badge" style={{ marginBottom: 6 }}>Store Showcase</span>
-            <h2 style={{ margin: "4px 0 4px", fontSize: "1.65rem", fontWeight: 800 }}>
-              Featured Books on ReadHub
+            <h2
+              style={{
+                fontFamily: "Georgia, 'Times New Roman', serif",
+                fontSize: "1.75rem",
+                fontWeight: 700,
+                margin: "0 0 4px",
+              }}
+            >
+              On the Shelf
             </h2>
-            <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.92rem" }}>
-              Click any book below to jump directly to Membership Plans & sign-in options.
+            <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.9rem" }}>
+              Click any book below to explore ReadHub membership tiers &amp; sign up to read.
             </p>
           </div>
-          <button
-            type="button"
-            className="btn btn-soft btn-sm"
-            onClick={() => scrollToSection(membershipSectionRef)}
-          >
-            See All Plans ↓
-          </button>
+
+          <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>
+            Showing {books.length} live book{books.length === 1 ? "" : "s"}
+          </span>
         </div>
 
         {loading ? (
-          <div className="card" style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>
-            Loading featured books...
+          <div style={{ padding: "40px 0", color: "var(--muted)", fontSize: "0.92rem" }}>
+            Loading catalog...
           </div>
         ) : books.length === 0 ? (
-          <div className="card" style={{ padding: "42px 24px", textAlign: "center" }}>
-            <h3 style={{ margin: "0 0 8px" }}>Fresh E-Books Coming Soon</h3>
-            <p style={{ color: "var(--muted)", margin: "0 0 18px" }}>
-              Create an account to browse the full catalog or publish the first book as an Author.
+          <div
+            style={{
+              padding: "40px 24px",
+              border: "1px dashed var(--border)",
+              borderRadius: 12,
+              textAlign: "center",
+            }}
+          >
+            <p style={{ margin: "0 0 12px", color: "var(--muted)" }}>
+              No published titles yet — create an account to browse or publish the first book.
             </p>
             <button
               type="button"
-              className="btn"
               onClick={() => scrollToSection(membershipSectionRef)}
+              className="btn btn-sm"
             >
-              View Membership Plans ↓
+              Go to Membership Plans ↓
             </button>
           </div>
         ) : (
           <div
             style={{
               display: "grid",
-              gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
-              gap: 20,
+              gridTemplateColumns: "repeat(auto-fill, minmax(215px, 1fr))",
+              gap: 28,
             }}
           >
-            {books.map((book) => {
-              const coverUrl = getImageUrl(book.coverImage);
+            {books.map((book, idx) => {
               const isSelected = selectedBook?._id === book._id;
+              const isHovered = hoveredId === book._id;
+
               return (
-                <div
+                <article
                   key={book._id}
                   role="button"
                   tabIndex={0}
                   onClick={() => handleBookSelect(book)}
+                  onMouseEnter={() => setHoveredId(book._id)}
+                  onMouseLeave={() => setHoveredId(null)}
                   onKeyDown={(e) => {
                     if (e.key === "Enter" || e.key === " ") {
                       e.preventDefault();
                       handleBookSelect(book);
                     }
                   }}
-                  className="card"
                   style={{
                     cursor: "pointer",
                     display: "flex",
                     flexDirection: "column",
-                    padding: 16,
-                    gap: 14,
-                    border: isSelected ? "2px solid #0284c7" : "1px solid var(--border)",
-                    transition: "transform 0.16s ease, box-shadow 0.16s ease",
+                    transform: isHovered ? "translateY(-5px)" : "none",
+                    transition: "transform 0.18s ease",
                   }}
                 >
-                  {/* Book Cover */}
                   <div
                     style={{
-                      height: 190,
-                      borderRadius: 12,
+                      aspectRatio: "3 / 4",
+                      borderRadius: "3px 10px 10px 3px",
                       overflow: "hidden",
-                      background: "linear-gradient(135deg, #0f172a, #0369a1 65%, #0d9488)",
-                      display: "flex",
-                      alignItems: "center",
-                      justifyContent: "center",
-                      position: "relative",
+                      marginBottom: 14,
+                      boxShadow: isHovered
+                        ? "5px 5px 0 rgba(255,255,255,0.14), 0 16px 28px rgba(0, 0, 0, 0.34)"
+                        : "4px 4px 0 rgba(255,255,255,0.09), 0 10px 20px rgba(0, 0, 0, 0.22)",
+                      transition: "box-shadow 0.18s ease",
                     }}
                   >
-                    {coverUrl ? (
-                      <img
-                        src={coverUrl}
-                        alt={book.title}
-                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                      />
-                    ) : (
-                      <div style={{ textAlign: "center", padding: 14 }}>
-                        <span style={{ fontSize: "2.8rem", fontWeight: 800, color: "#a7f3d0" }}>
-                          {(book.title || "B").charAt(0).toUpperCase()}
-                        </span>
-                        <div style={{ fontSize: "0.7rem", color: "#e0f2fe", letterSpacing: "0.08em", textTransform: "uppercase" }}>
-                          Digital Edition
-                        </div>
-                      </div>
+                    <BookJacketArt book={book} index={idx} compact />
+                  </div>
+
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+                    <div style={{ fontWeight: 700, fontSize: "0.95rem", color: "var(--text)" }}>
+                      {book.title}
+                    </div>
+                    {isSelected && (
+                      <span style={{ fontSize: "0.7rem", fontWeight: 700, color: "var(--primary)", flexShrink: 0 }}>
+                        Selected
+                      </span>
                     )}
                   </div>
-
-                  {/* Book Metadata */}
-                  <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-                    <span
-                      className="badge"
-                      style={{
-                        alignSelf: "flex-start",
-                        background: "var(--soft)",
-                        color: "var(--primary)",
-                        marginBottom: 8,
-                      }}
-                    >
-                      {book.category || "General"}
-                    </span>
-                    <h3 style={{ margin: "0 0 4px", fontSize: "1.05rem", fontWeight: 800 }}>
-                      {book.title}
-                    </h3>
-                    <div style={{ fontSize: "0.84rem", color: "var(--muted)", marginBottom: 12 }}>
-                      By {book.author || "ReadHub Author"}
-                    </div>
-
-                    <div
-                      style={{
-                        marginTop: "auto",
-                        display: "flex",
-                        justifyContent: "space-between",
-                        alignItems: "baseline",
-                        paddingTop: 10,
-                        borderTop: "1px solid var(--border)",
-                      }}
-                    >
-                      <div>
-                        <span style={{ fontWeight: 800, fontSize: "1.08rem" }}>₹{book.price ?? 299}</span>
-                        <span style={{ fontSize: "0.72rem", color: "var(--muted)", marginLeft: 4 }}>
-                          Lifetime
-                        </span>
-                      </div>
-                      <span style={{ fontSize: "0.76rem", fontWeight: 700, color: "var(--primary)" }}>
-                        Rent from ₹{book.rentalPlans?.day?.inr ?? 20}
-                      </span>
-                    </div>
+                  <div style={{ fontSize: "0.82rem", color: "var(--muted)", marginBottom: 4 }}>
+                    {book.author}
                   </div>
-
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      handleBookSelect(book);
-                    }}
-                    style={{ width: "100%", fontWeight: 700 }}
-                  >
-                    View Plans & Unlock →
-                  </button>
-                </div>
+                  <div style={{ fontSize: "0.82rem", color: "var(--text)", fontWeight: 600 }}>
+                    ₹{book.price ?? 299}{" "}
+                    <span style={{ color: "var(--muted)", fontWeight: 400 }}>
+                      · member discounts apply
+                    </span>
+                  </div>
+                </article>
               );
             })}
           </div>
         )}
       </section>
 
-      {/* ── Membership & Access Plans + Sign Up / Sign In Section ── */}
+      {/* ── Store Membership Plans (Free / Premium / Ultimate) + Sign Up / Sign In ── */}
       <section
         id="membership-plans"
         ref={membershipSectionRef}
-        style={{ maxWidth: 1200, margin: "0 auto", padding: "36px 24px 64px", scrollMarginTop: 76 }}
-      >
-        <div style={{ textAlign: "center", maxWidth: 700, margin: "0 auto 28px" }}>
-          <span
-            className="badge"
-            style={{
-              background: "#ecfdf5",
-              color: "#065f46",
-              border: "1px solid #a7f3d0",
-              marginBottom: 8,
-            }}
-          >
-            Membership & Access Plans
-          </span>
-          <h2 style={{ margin: "4px 0 8px", fontSize: "1.85rem", fontWeight: 800 }}>
-            Understand ReadHub Reading Plans
-          </h2>
-          <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.95rem" }}>
-            Pay once for Lifetime ownership or rent any book flexibly using INR or Credits. Sign up for a free account to receive 100 Starter Credits right away.
-          </p>
-        </div>
-
-        {/* Highlight Banner when Visitor Clicked a Book Card Above */}
-        {selectedBook && (
-          <div
-            style={{
-              marginBottom: 22,
-              padding: "14px 20px",
-              borderRadius: 14,
-              background: "#e0f2fe",
-              border: "1px solid #7dd3fc",
-              color: "#0c4a6e",
-              display: "flex",
-              justifyContent: "space-between",
-              alignItems: "center",
-              flexWrap: "wrap",
-              gap: 10,
-            }}
-          >
-            <div>
-              <strong style={{ fontSize: "0.95rem" }}>
-                Selected Book: {selectedBook.title}
-              </strong>{" "}
-              <span style={{ fontSize: "0.86rem" }}>
-                by {selectedBook.author} — Pick a plan below, then Sign Up or Sign In to unlock it.
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => setSelectedBook(null)}
-              style={{
-                background: "#ffffff",
-                border: "1px solid #bae6fd",
-                color: "#0369a1",
-                borderRadius: 8,
-                padding: "4px 10px",
-                fontSize: "0.78rem",
-                fontWeight: 700,
-                cursor: "pointer",
-              }}
-            >
-              Clear Selection
-            </button>
-          </div>
-        )}
-
-        {/* 4 Flexible Plans Grid */}
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "repeat(auto-fit, minmax(245px, 1fr))",
-            gap: 18,
-            marginBottom: 28,
-          }}
-        >
-          {plans.map((plan) => {
-            const isActive = selectedPlan === plan.key;
-            return (
-              <div
-                key={plan.key}
-                onClick={() => setSelectedPlan(plan.key)}
-                className="card"
-                style={{
-                  cursor: "pointer",
-                  padding: "22px 20px",
-                  display: "flex",
-                  flexDirection: "column",
-                  border: isActive
-                    ? "2px solid #0284c7"
-                    : plan.highlight
-                    ? "1px solid #6ee7b7"
-                    : "1px solid var(--border)",
-                  background: isActive ? "var(--soft)" : "var(--surface)",
-                  transition: "all 0.15s ease",
-                }}
-              >
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 10 }}>
-                  <span style={{ fontSize: "0.82rem", fontWeight: 800, color: "var(--muted)" }}>
-                    {plan.duration}
-                  </span>
-                  <span
-                    className="badge"
-                    style={{
-                      background: plan.highlight ? "#d1fae5" : "var(--soft-2)",
-                      color: plan.highlight ? "#065f46" : "var(--primary)",
-                    }}
-                  >
-                    {plan.badge}
-                  </span>
-                </div>
-
-                <h3 style={{ margin: "0 0 8px", fontSize: "1.1rem", fontWeight: 800 }}>
-                  {plan.name}
-                </h3>
-
-                <div style={{ marginBottom: 14 }}>
-                  <span style={{ fontSize: "1.8rem", fontWeight: 800, color: "var(--text)" }}>
-                    ₹{plan.price}
-                  </span>
-                  <span style={{ fontSize: "0.84rem", color: "var(--primary)", fontWeight: 700, marginLeft: 8 }}>
-                    or {plan.credits} Credits
-                  </span>
-                </div>
-
-                <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
-                  {plan.features.map((feat, idx) => (
-                    <li
-                      key={idx}
-                      style={{
-                        display: "flex",
-                        alignItems: "flex-start",
-                        gap: 8,
-                        fontSize: "0.82rem",
-                        color: "var(--muted)",
-                      }}
-                    >
-                      <span style={{ color: "#10b981", marginTop: 2, flexShrink: 0 }}>
-                        <CheckIcon size={14} />
-                      </span>
-                      <span>{feat}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Integrated Sign Up / Sign In Callout Right Inside Membership Section */}
-        <div
-          className="card"
-          style={{
-            padding: "28px 30px",
-            display: "flex",
-            justifyContent: "space-between",
-            alignItems: "center",
-            flexWrap: "wrap",
-            gap: 20,
-            background: "linear-gradient(135deg, var(--soft) 0%, #ecfdf5 100%)",
-            border: "1px solid #bae6fd",
-          }}
-        >
-          <div style={{ maxWidth: 580 }}>
-            <h3 style={{ margin: "0 0 6px", fontSize: "1.3rem", fontWeight: 800 }}>
-              {selectedBook
-                ? `Start Reading "${selectedBook.title}" Now`
-                : "Ready to Join ReadHub?"}
-            </h3>
-            <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.92rem" }}>
-              Create a free account to unlock <strong>100 Starter Credits</strong> as a Reader—or join as an Author to publish and monetize your own e-books.
-            </p>
-          </div>
-
-          <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-            <Link
-              to="/register"
-              className="btn"
-              style={{
-                background: "#10b981",
-                borderColor: "#059669",
-                color: "#ffffff",
-                fontWeight: 700,
-              }}
-            >
-              Sign Up Free (Get 100 Credits) →
-            </Link>
-            <Link to="/login" className="btn btn-soft" style={{ fontWeight: 700 }}>
-              Already a Member? Sign In
-            </Link>
-          </div>
-        </div>
-      </section>
-
-      {/* ── Footer ── */}
-      <footer
         style={{
-          borderTop: "1px solid var(--border)",
-          background: "var(--surface)",
-          padding: "20px 24px",
+          maxWidth: 1140,
+          margin: "0 auto",
+          padding: "56px 24px 72px",
+          scrollMarginTop: 72,
         }}
       >
         <div
           style={{
-            maxWidth: 1200,
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))",
+            gap: 40,
+            alignItems: "start",
+          }}
+        >
+          {/* Left: Selected Plan Perks, Selected Book Notice, & Sign Up / Sign In */}
+          <div>
+            <div
+              style={{
+                fontSize: "0.74rem",
+                fontWeight: 700,
+                letterSpacing: "0.14em",
+                textTransform: "uppercase",
+                color: "var(--primary)",
+                marginBottom: 10,
+              }}
+            >
+              ReadHub Membership Plans
+            </div>
+
+            <h2
+              style={{
+                fontFamily: "Georgia, 'Times New Roman', serif",
+                fontSize: "1.9rem",
+                fontWeight: 700,
+                lineHeight: 1.2,
+                margin: "0 0 12px",
+              }}
+            >
+              {selectedBook
+                ? `Join to read "${selectedBook.title}"`
+                : "Choose the membership that fits your reading pace."}
+            </h2>
+
+            <p style={{ color: "var(--muted)", fontSize: "0.95rem", lineHeight: 1.65, margin: "0 0 20px" }}>
+              {selectedBook
+                ? `By ${selectedBook.author}. Start with a Free account (100 Starter Credits included), or unlock store-wide rental discounts & higher book limits with Premium or Ultimate.`
+                : "Every new Reader account starts Free with 100 Starter Credits. Upgrade anytime inside your dashboard to unlock 20%–35% discounts, bonus credits, and extended passes."}
+            </p>
+
+            {/* Selected Book Pill */}
+            {selectedBook && (
+              <div
+                style={{
+                  marginBottom: 18,
+                  padding: "11px 14px",
+                  borderRadius: 8,
+                  border: "1px solid var(--border)",
+                  background: "var(--surface)",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  gap: 12,
+                }}
+              >
+                <div style={{ fontSize: "0.84rem" }}>
+                  Book selected: <strong>{selectedBook.title}</strong>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSelectedBook(null)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    color: "var(--primary)",
+                    fontSize: "0.8rem",
+                    fontWeight: 600,
+                    cursor: "pointer",
+                  }}
+                >
+                  Clear
+                </button>
+              </div>
+            )}
+
+            {/* Live Perks Breakdown of Selected Membership Plan */}
+            <div
+              style={{
+                marginBottom: 20,
+                padding: "16px 18px",
+                borderRadius: 10,
+                border: "1px solid var(--border)",
+                background: "var(--surface)",
+              }}
+            >
+              <div style={{ fontSize: "0.78rem", fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.06em", color: "var(--muted)", marginBottom: 10 }}>
+                {activePlan.name} Plan Includes:
+              </div>
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+                {activePlan.perks.map((perk, idx) => (
+                  <li
+                    key={idx}
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                      fontSize: "0.86rem",
+                      color: "var(--text)",
+                    }}
+                  >
+                    <span style={{ color: "#10b981", display: "inline-flex", flexShrink: 0 }}>
+                      <CheckIcon size={15} />
+                    </span>
+                    <span>{perk}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            {/* Embedded Sign Up / Sign In Box */}
+            <div
+              style={{
+                padding: "20px",
+                borderRadius: 12,
+                border: "1px solid var(--border)",
+                background: "var(--surface)",
+              }}
+            >
+              <div style={{ fontWeight: 700, fontSize: "0.95rem", marginBottom: 4 }}>
+                Ready to Start Reading or Publishing?
+              </div>
+              <p style={{ margin: "0 0 16px", fontSize: "0.84rem", color: "var(--muted)" }}>
+                Sign up for free (includes 100 Starter Credits for Readers) or sign in to continue.
+              </p>
+
+              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                <Link
+                  to="/register"
+                  style={{
+                    padding: "10px 20px",
+                    borderRadius: 8,
+                    background: "var(--primary)",
+                    color: "#ffffff",
+                    fontWeight: 700,
+                    fontSize: "0.88rem",
+                    textDecoration: "none",
+                  }}
+                >
+                  Sign Up Free →
+                </Link>
+                <Link
+                  to="/login"
+                  style={{
+                    padding: "10px 18px",
+                    borderRadius: 8,
+                    border: "1px solid var(--border)",
+                    background: "transparent",
+                    color: "var(--text)",
+                    fontWeight: 600,
+                    fontSize: "0.88rem",
+                    textDecoration: "none",
+                  }}
+                >
+                  Sign In
+                </Link>
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Authentic 3-Tier Membership Ledger (Free / Premium / Ultimate) */}
+          <div
+            style={{
+              border: "1px solid var(--border)",
+              borderRadius: 12,
+              background: "var(--surface)",
+              overflow: "hidden",
+            }}
+          >
+            {MEMBERSHIP_LIST.map((plan, idx) => {
+              const isSelected = selectedTier === plan.tier;
+              const validityLabel = plan.durationMonths
+                ? `${plan.durationMonths} Months`
+                : "Always Free";
+
+              return (
+                <div
+                  key={plan.tier}
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => setSelectedTier(plan.tier)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault();
+                      setSelectedTier(plan.tier);
+                    }
+                  }}
+                  style={{
+                    padding: "20px 22px",
+                    cursor: "pointer",
+                    borderBottom: idx < MEMBERSHIP_LIST.length - 1 ? "1px solid var(--border)" : "none",
+                    borderLeft: isSelected ? "4px solid var(--primary)" : "4px solid transparent",
+                    background: isSelected ? "var(--soft)" : "transparent",
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center",
+                    gap: 16,
+                    transition: "background 0.15s ease",
+                  }}
+                >
+                  <div>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 4 }}>
+                      <strong style={{ fontSize: "1.05rem", color: "var(--text)" }}>
+                        {plan.name} Membership
+                      </strong>
+                      <span style={{ fontSize: "0.76rem", color: "var(--muted)" }}>
+                        ({validityLabel})
+                      </span>
+                    </div>
+                    <div style={{ fontSize: "0.83rem", color: "var(--muted)" }}>
+                      {plan.perks[0]} · {plan.perks[1]}
+                    </div>
+                  </div>
+
+                  <div style={{ textAlign: "right", flexShrink: 0 }}>
+                    <div style={{ fontSize: "1.25rem", fontWeight: 800, color: "var(--text)" }}>
+                      {plan.price === 0 ? "Free" : `₹${plan.price}`}
+                    </div>
+                    <div style={{ fontSize: "0.75rem", color: "var(--primary)", fontWeight: 700 }}>
+                      {plan.maxBooks === Infinity ? "Unlimited Books" : `Up to ${plan.maxBooks} Books`}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </section>
+
+      {/* ── Minimal Colophon Footer ── */}
+      <footer
+        style={{
+          borderTop: "1px solid var(--border)",
+          padding: "22px 24px",
+        }}
+      >
+        <div
+          style={{
+            maxWidth: 1140,
             margin: "0 auto",
             display: "flex",
             justifyContent: "space-between",
@@ -684,10 +965,14 @@ export default function LandingPage() {
             color: "var(--muted)",
           }}
         >
-          <span>ReadHub Digital E-Book Store & Publishing Platform</span>
-          <div style={{ display: "flex", gap: 16 }}>
-            <Link to="/login">Sign In</Link>
-            <Link to="/register">Sign Up</Link>
+          <span>ReadHub — Digital E-Book Store &amp; Author Publishing Studio</span>
+          <div style={{ display: "flex", gap: 18 }}>
+            <Link to="/login" style={{ color: "var(--text)", textDecoration: "none", fontWeight: 600 }}>
+              Sign In
+            </Link>
+            <Link to="/register" style={{ color: "var(--primary)", textDecoration: "none", fontWeight: 600 }}>
+              Create Account
+            </Link>
           </div>
         </div>
       </footer>

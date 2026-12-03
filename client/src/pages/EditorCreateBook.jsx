@@ -75,7 +75,7 @@ export default function EditorCreateBook() {
   const [rejectionFeedback, setRejectionFeedback] = useState("");
   const [coverImage, setCoverImage] = useState("");
   const [coverFile, setCoverFile] = useState(null);
-
+ const [coverRemoved, setCoverRemoved] = useState(false);
   // Author-Controlled Reader Theme Settings (Configured in Step 3 alongside content preview)
   const [readerSettings, setReaderSettings] = useState(DEFAULT_READER_SETTINGS);
 
@@ -327,13 +327,18 @@ export default function EditorCreateBook() {
       return created._id;
     }
 
-    await api.put(`/editor/books/${bookId}`, {
+        await api.put(`/editor/books/${bookId}`, {
       category,
       price,
       creditPrice,
       readerSettings,
       chapters,
+      removeCover: !coverFile && coverRemoved,
     });
+
+    if (!coverFile && coverRemoved) {
+      setCoverRemoved(false);
+    }
 
     if (coverFile) {
       const imgData = new FormData();
@@ -345,6 +350,7 @@ export default function EditorCreateBook() {
         setCoverImage(imgRes.data.book.coverImage);
       }
       setCoverFile(null);
+      setCoverRemoved(false);
     }
 
     return bookId;
@@ -733,12 +739,47 @@ export default function EditorCreateBook() {
             </div>
 
             {/* Right Column: Book Cover */}
+                      {/* Right Column: Book Cover */}
             <div>
               <div className="field" style={{ marginBottom: 0 }}>
-                <label>Book Cover Image (Optional)</label>
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <label style={{ margin: 0 }}>Book Cover Image (Optional)</label>
+                  {coverPreviewUrl && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCoverFile(null);
+                        setCoverImage("");
+                        setCoverRemoved(true);
+                      }}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 4,
+                        background: "transparent",
+                        border: "none",
+                        color: "#dc2626",
+                        fontSize: "0.78rem",
+                        fontWeight: 700,
+                        cursor: "pointer",
+                        padding: 0,
+                      }}
+                    >
+                      <TrashIcon size={13} /> Remove Cover
+                    </button>
+                  )}
+                </div>
                 <DropZone
                   currentUrl={coverPreviewUrl}
-                  onFile={(file) => setCoverFile(file)}
+                  onFile={(file) => {
+                    setCoverFile(file);
+                    if (file) setCoverRemoved(false);
+                  }}
+                  onRemove={() => {
+                    setCoverFile(null);
+                    setCoverImage("");
+                    setCoverRemoved(true);
+                  }}
                   label="Click or drag cover image here"
                 />
                 <span className="hint">Recommended: Vertical cover (JPEG, PNG, or WEBP under 2MB)</span>

@@ -5,6 +5,7 @@ const TYPES = ["image/jpeg", "image/png", "image/webp"];
 export default function DropZone({
   currentUrl,
   onFile,
+  onRemove,
   maxSizeMB = 2,
   shape = "rect",
   label = "Drag and drop an image here",
@@ -44,10 +45,14 @@ export default function DropZone({
 
   const remove = (e) => {
     e.stopPropagation();
+    const hadStored = Boolean(!preview && currentUrl);
     clearPreview();
     setError("");
     if (inputRef.current) inputRef.current.value = "";
     onFile(null);
+    if (hadStored || onRemove) {
+      onRemove?.();
+    }
   };
 
   const open = () => inputRef.current?.click();
@@ -77,8 +82,14 @@ export default function DropZone({
         {shown ? (
           <>
             <img src={shown} alt="Preview" />
-            {preview && (
-              <button type="button" className="dz-remove" onClick={remove} aria-label="Remove image">
+            {(preview || onRemove) && (
+              <button
+                type="button"
+                className="dz-remove"
+                onClick={remove}
+                title="Remove cover image"
+                aria-label="Remove image"
+              >
                 ×
               </button>
             )}
