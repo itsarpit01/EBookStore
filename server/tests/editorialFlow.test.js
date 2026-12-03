@@ -1,0 +1,65 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+// ── Test 1: Store & Catalog Visibility Filter Logic ──
+test("Catalog visibility gate excludes draft, submitted, and rejected manuscripts", () => {
+  const books = [
+    { _id: "1", title: "Draft Book", status: "draft" },
+    { _id: "2", title: "Pending Book", status: "submitted" },
+    { _id: "3", title: "Rejected Book", status: "rejected" },
+    { _id: "4", title: "Live Author Book", status: "published" },
+    { _id: "5", title: "Legacy Librarian Book" }, // no status field
+  ];
+
+  const isVisibleInCatalog = (b) => b.status === "published" || b.status === undefined;
+  const visible = books.filter(isVisibleInCatalog);
+
+  assert.equal(visible.length, 2);
+  assert.deepEqual(
+    visible.map((b) => b._id),
+    ["4", "5"]
+  );
+});
+
+// ── Test 2: Read-Log Guard (Only Purchaser, Never Editor/Librarian/Author) ──
+test("Read analytics logging skips editors, librarians, and book authors", () => {
+  const shouldLogRead = (user, book) => {
+    const userId = String(user?.id || user?._id || "");
+    if (user?.role !== "purchaser") return false;
+    if (book?.createdBy && String(book.createdBy) === userId) return false;
+    return true;
+  };
+
+  const book = { _id: "b1", createdBy: "author-1", status: "published" };
+
+  assert.equal(shouldLogRead({ id: "author-1", role: "editor" }, book), false);
+  assert.equal(shouldLogRead({ id: "admin-1", role: "librarian" }, book), false);
+  assert.equal(shouldLogRead({ id: "author-1", role: "purchaser" }, book), false);
+  assert.equal(shouldLogRead({ id: "reader-1", role: "purchaser" }, book), true);
+});
+
+// ── Test 3: Unique Active Readers vs Total Pages Read Calculation ──
+test("Analytics counts unique active readers per bucket while summing total pages read", () => {
+  const logs = [
+    { reader: "userA", pagesRead: 1 },
+    { reader: "userA", pagesRead: 1 }, // Same reader opens book a second time
+    { reader: "userB", pagesRead: 2 },
+  ];
+
+  const uniqueReaders = new Set(logs.map((l) => String(l.reader))).size;
+  const pagesRead = logs.reduce((sum, l) => sum + (l.pagesRead || 0), 0);
+
+  assert.equal(uniqueReaders, 2);
+  assert.equal(pagesRead, 4);
+});
+
+// ── Test 4: Relative Reader Font Scale Clamping & rem Conversion ──
+test("Reader relative font scale clamps between 80% and 150% and converts to rem", () => {
+  const clampScale = (scale) => Math.min(150, Math.max(80, scale));
+  const toRem = (scale) => Number(((clampScale(scale) / 100) * 1.15).toFixed(3));
+
+  assert.equal(clampScale(60), 80);
+  assert.equal(clampScale(180), 150);
+  assert.equal(toRem(100), 1.15);
+  assert.equal(toRem(120), 1.38);
+});

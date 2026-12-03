@@ -74,9 +74,9 @@ export default function EditorCreateBook() {
   // Optional Utility Modal (Reader Graph)
   const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
 
-  // Step 3 Reader-Side Preview State
+  // Step 3 Reader-Side Preview State (Chapter Pagination + Relative Font Scale)
   const [previewPage, setPreviewPage] = useState(1);
-  const [previewFontSize, setPreviewFontSize] = useState(18);
+  const [previewFontScale, setPreviewFontScale] = useState(100);
   const [previewTheme, setPreviewTheme] = useState("sepia");
 
   // Analytics State inside Editor
@@ -394,6 +394,7 @@ export default function EditorCreateBook() {
   const isReadOnly = status === "submitted" || status === "published";
   const activePreviewChapter = chapters[previewPage - 1] || chapters[0];
   const currentReaderTheme = READER_THEMES[previewTheme] || READER_THEMES.sepia;
+  const relativePreviewRem = ((previewFontScale / 100) * 1.15).toFixed(3);
   const coverPreviewUrl = coverFile
     ? URL.createObjectURL(coverFile)
     : coverImage
@@ -1001,29 +1002,37 @@ export default function EditorCreateBook() {
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <button
                   type="button"
-                  onClick={() => setPreviewFontSize((s) => Math.max(14, s - 2))}
+                  onClick={() => setPreviewFontScale((s) => Math.max(80, s - 10))}
+                  disabled={previewFontScale <= 80}
                   style={{
                     padding: "4px 10px",
                     borderRadius: 6,
-                    cursor: "pointer",
+                    cursor: previewFontScale <= 80 ? "not-allowed" : "pointer",
+                    opacity: previewFontScale <= 80 ? 0.5 : 1,
                     background: currentReaderTheme.bg,
                     color: currentReaderTheme.text,
                     border: `1px solid ${currentReaderTheme.border}`,
+                    fontWeight: 600,
                   }}
                 >
                   A-
                 </button>
-                <span style={{ fontSize: "0.82rem", minWidth: 24, textAlign: "center" }}>{previewFontSize}</span>
+                <span style={{ fontSize: "0.82rem", minWidth: 42, textAlign: "center", fontWeight: 700 }}>
+                  {previewFontScale}%
+                </span>
                 <button
                   type="button"
-                  onClick={() => setPreviewFontSize((s) => Math.min(26, s + 2))}
+                  onClick={() => setPreviewFontScale((s) => Math.min(150, s + 10))}
+                  disabled={previewFontScale >= 150}
                   style={{
                     padding: "4px 10px",
                     borderRadius: 6,
-                    cursor: "pointer",
+                    cursor: previewFontScale >= 150 ? "not-allowed" : "pointer",
+                    opacity: previewFontScale >= 150 ? 0.5 : 1,
                     background: currentReaderTheme.bg,
                     color: currentReaderTheme.text,
                     border: `1px solid ${currentReaderTheme.border}`,
+                    fontWeight: 600,
                   }}
                 >
                   A+
@@ -1039,6 +1048,7 @@ export default function EditorCreateBook() {
                     background: currentReaderTheme.bg,
                     color: currentReaderTheme.text,
                     border: `1px solid ${currentReaderTheme.border}`,
+                    fontWeight: 600,
                   }}
                 >
                   <option value="light">Light</option>
@@ -1048,14 +1058,14 @@ export default function EditorCreateBook() {
               </div>
             </div>
 
-            {/* Exact BookReader Content Area */}
+            {/* Exact BookReader Content Area (Relative rem units) */}
             <div
               style={{
                 maxWidth: 780,
                 margin: "0 auto",
                 padding: "36px 24px",
                 minHeight: 380,
-                fontSize: `${previewFontSize}px`,
+                fontSize: `${relativePreviewRem}rem`,
                 lineHeight: 1.8,
                 fontFamily: "Georgia, serif",
               }}

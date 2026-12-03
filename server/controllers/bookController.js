@@ -470,14 +470,27 @@ export const getMyDigitalShelf = async (req, res) => {
 };
 
 // POST /api/books/:id/read-log
+// POST /api/books/:id/read-log
 export const logBookRead = async (req, res) => {
   try {
+    const userId = String(req.user?.id || req.user?._id || "");
+
+    // Sirf purchaser (actual reader) ki reading hi analytics me count hogi
+    if (req.user?.role !== "purchaser") {
+      return res.json({ message: "Read tracking skipped for non-reader account", skipped: true });
+    }
+
     const book = await Book.findById(req.params.id);
     if (!book) return res.status(404).json({ message: "Book not found" });
 
+    // Agar author khud apni book khole toh count na ho
+    if (book.createdBy && String(book.createdBy) === userId) {
+      return res.json({ message: "Read tracking skipped for book author", skipped: true });
+    }
+
     book.readerLogs = book.readerLogs || [];
     book.readerLogs.push({
-      reader: req.user.id || req.user._id,
+      reader: userId,
       date: new Date(),
       pagesRead: req.body.pagesRead || 1,
       durationMinutes: 5,

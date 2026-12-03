@@ -1,28 +1,37 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../api/axios";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
 
 export default function BookReader() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const toast = useToast();
 
   const [book, setBook] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [fontSize, setFontSize] = useState(18);
+  const [fontScale, setFontScale] = useState(100); // Relative scale: 80% to 150%
   const [readerTheme, setReaderTheme] = useState("sepia"); // 'light', 'sepia', 'dark'
   const [page, setPage] = useState(1);
+  const loggedBookRef = useRef(null);
 
-   useEffect(() => {
+  useEffect(() => {
     const fetchBook = async () => {
       try {
         const res = await api.get(`/books/${id}`);
         setBook(res.data);
 
-        // Record real reading log for the author's analytics
-        api.post(`/books/${id}/read-log`, { pagesRead: 1 }).catch(() => {});
+        // Sirf actual Readers (purchaser) ke kholne par hi author analytics graph log hoga
+        const userId = String(user?.id || user?._id || "");
+        const isAuthor = res.data?.createdBy && String(res.data.createdBy) === userId;
+
+        if (user?.role === "purchaser" && !isAuthor && loggedBookRef.current !== id) {
+          loggedBookRef.current = id;
+          api.post(`/books/${id}/read-log`, { pagesRead: 1 }).catch(() => {});
+        }
       } catch (err) {
         toast.error(getErrorMessage(err));
       } finally {
@@ -30,19 +39,19 @@ export default function BookReader() {
       }
     };
     fetchBook();
-  }, [id, toast]);
+  }, [id, toast, user?.role, user?.id, user?._id]);
 
   const themes = {
-    light: { bg: "#ffffff", text: "#1e293b", paper: "#f8fafc" },
-    sepia: { bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1" },
-    dark: { bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b" },
+    light: { bg: "#ffffff", text: "#1e293b", paper: "#f8fafc", border: "#e2e8f0" },
+    sepia: { bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1", border: "#e5cfa0" },
+    dark: { bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b", border: "#334155" },
   };
 
-  const currentTheme = themes[readerTheme];
+  const currentTheme = themes[readerTheme] || themes.sepia;
 
   if (loading) {
     return (
-      <div style={{ padding: 40, textAlign: "center", color: "#64748b" }}>
+      <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>
         Loading e-book reader...
       </div>
     );
@@ -51,6 +60,7 @@ export default function BookReader() {
   const chapters = book?.chapters || [];
   const totalChapters = Math.max(1, chapters.length);
   const activeChapter = chapters[page - 1];
+  const relativeFontRem = ((fontScale / 100) * 1.15).toFixed(3);
 
   return (
     <div
@@ -70,11 +80,14 @@ export default function BookReader() {
           justifyContent: "space-between",
           alignItems: "center",
           padding: "12px 24px",
-          borderBottom: `1px solid ${readerTheme === "dark" ? "#334155" : "#e2e8f0"}`,
+          borderBottom: `1px solid ${currentTheme.border}`,
           background: currentTheme.paper,
+          flexWrap: "wrap",
+          gap: 12,
         }}
       >
         <button
+          type="button"
           onClick={() => navigate(-1)}
           className="btn btn-soft btn-sm"
           style={{ display: "flex", alignItems: "center", gap: 6 }}
@@ -83,25 +96,51 @@ export default function BookReader() {
         </button>
 
         <div style={{ textAlign: "center" }}>
-          <strong style={{ display: "block", fontSize: "0.95rem" }}>{book?.title || "Book Reader"}</strong>
-          <span style={{ fontSize: "0.75rem", opacity: 0.75 }}>{book?.author}</span>
+          <strong style={{ display: "block", fontSize: "0.98rem" }}>{book?.title || "Book Reader"}</strong>
+          <span style={{ fontSize: "0.78rem", opacity: 0.75 }}>{book?.author}</span>
         </div>
 
-        {/* Reader Controls */}
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          {/* Font Size */}
+        {/* Relative Font Scale & Theme Controls */}
+        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button
-            onClick={() => setFontSize((s) => Math.max(14, s - 2))}
-            style={{ padding: "4px 8px", borderRadius: 4, cursor: "pointer" }}
-            title="Smaller text"
+            type="button"
+            onClick={() => setFontScale((s) => Math.max(80, s - 10))}
+            disabled={fontScale <= 80}
+            style={{
+              padding: "5px 10px",
+              borderRadius: 6,
+              cursor: fontScale <= 80 ? "not-allowed" : "pointer",
+              opacity: fontScale <= 80 ? 0.5 : 1,
+              background: currentTheme.bg,
+              color: currentTheme.text,
+              border: `1px solid ${currentTheme.border}`,
+              fontWeight: 600,
+            }}
+            title="Decrease text scale"
           >
             A-
           </button>
-          <span style={{ fontSize: "0.8rem", minWidth: 20, textAlign: "center" }}>{fontSize}</span>
+          <span
+            style={{ fontSize: "0.82rem", minWidth: 42, textAlign: "center", fontWeight: 700 }}
+            title="Relative reading font size"
+          >
+            {fontScale}%
+          </span>
           <button
-            onClick={() => setFontSize((s) => Math.min(26, s + 2))}
-            style={{ padding: "4px 8px", borderRadius: 4, cursor: "pointer" }}
-            title="Larger text"
+            type="button"
+            onClick={() => setFontScale((s) => Math.min(150, s + 10))}
+            disabled={fontScale >= 150}
+            style={{
+              padding: "5px 10px",
+              borderRadius: 6,
+              cursor: fontScale >= 150 ? "not-allowed" : "pointer",
+              opacity: fontScale >= 150 ? 0.5 : 1,
+              background: currentTheme.bg,
+              color: currentTheme.text,
+              border: `1px solid ${currentTheme.border}`,
+              fontWeight: 600,
+            }}
+            title="Increase text scale"
           >
             A+
           </button>
@@ -111,11 +150,13 @@ export default function BookReader() {
             value={readerTheme}
             onChange={(e) => setReaderTheme(e.target.value)}
             style={{
-              padding: "4px 8px",
+              width: "auto",
+              padding: "5px 10px",
               borderRadius: 6,
               background: currentTheme.bg,
               color: currentTheme.text,
-              border: "1px solid #94a3b8",
+              border: `1px solid ${currentTheme.border}`,
+              fontWeight: 600,
             }}
           >
             <option value="light">Light</option>
@@ -125,20 +166,20 @@ export default function BookReader() {
         </div>
       </div>
 
-      {/* Reader Page Content */}
+      {/* Reader Page Content (Relative rem typography) */}
       <div
         style={{
           flex: 1,
           maxWidth: 780,
           margin: "0 auto",
           padding: "36px 24px",
-          fontSize: `${fontSize}px`,
+          fontSize: `${relativeFontRem}rem`,
           lineHeight: 1.8,
           fontFamily: "Georgia, serif",
           width: "100%",
         }}
       >
-        <div style={{ opacity: 0.6, fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 12 }}>
+        <div style={{ opacity: 0.65, fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 12 }}>
           Chapter {page} of {totalChapters}
         </div>
 
@@ -171,11 +212,12 @@ export default function BookReader() {
           justifyContent: "space-between",
           alignItems: "center",
           padding: "14px 24px",
-          borderTop: `1px solid ${readerTheme === "dark" ? "#334155" : "#e2e8f0"}`,
+          borderTop: `1px solid ${currentTheme.border}`,
           background: currentTheme.paper,
         }}
       >
         <button
+          type="button"
           onClick={() => setPage((p) => Math.max(1, p - 1))}
           disabled={page <= 1}
           className="btn btn-soft btn-sm"
@@ -183,11 +225,12 @@ export default function BookReader() {
           ← Previous Chapter
         </button>
 
-        <span style={{ fontSize: "0.85rem", opacity: 0.8 }}>
+        <span style={{ fontSize: "0.85rem", opacity: 0.85 }}>
           Chapter {page} / {totalChapters}
         </span>
 
         <button
+          type="button"
           onClick={() => setPage((p) => Math.min(totalChapters, p + 1))}
           disabled={page >= totalChapters}
           className="btn btn-soft btn-sm"
