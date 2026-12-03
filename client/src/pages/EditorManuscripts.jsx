@@ -3,7 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 import api, { SERVER_URL } from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { BookIcon, EditIcon, PlusIcon, SearchIcon } from "../components/Icons";
+import { BookIcon, EditIcon, EyeIcon, PlusIcon, SearchIcon } from "../components/Icons";
 
 const STATUS_TABS = [
   { key: "all", label: "All Books" },
@@ -236,32 +236,53 @@ export default function EditorManuscripts() {
                   </div>
                 </div>
 
-                {/* Right: Actions */}
-                <div style={{ display: "flex", gap: 10, alignItems: "center", flexShrink: 0 }}>
+                {/* Right: Compact SVG-Only Action Buttons */}
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexShrink: 0 }}>
                   {b.status === "published" && (
                     <Link
                       to={`/read/${b._id}`}
-                      className="btn btn-sm"
+                      title="Open in Reader"
+                      aria-label="Open in Reader"
                       style={{
+                        width: 38,
+                        height: 38,
+                        borderRadius: 10,
                         background: "#d1fae5",
                         color: "#065f46",
                         border: "1px solid #a7f3d0",
-                        boxShadow: "none",
-                        fontWeight: 700,
+                        display: "inline-flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        transition: "all 0.15s ease",
                       }}
                     >
-                      Open in Reader
+                      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+                        <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+                      </svg>
                     </Link>
                   )}
 
                   <button
                     type="button"
-                    className="btn btn-sm btn-soft"
                     onClick={() => navigate(`/editor/books/${b._id}`)}
-                    style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                    title={isLocked ? "View Studio" : "Continue Writing"}
+                    aria-label={isLocked ? "View Studio" : "Continue Writing"}
+                    style={{
+                      width: 38,
+                      height: 38,
+                      borderRadius: 10,
+                      background: "var(--soft)",
+                      color: "var(--primary)",
+                      border: "1px solid var(--border)",
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      cursor: "pointer",
+                      transition: "all 0.15s ease",
+                    }}
                   >
-                    <EditIcon size={14} />
-                    {isLocked ? "View Studio" : "Continue Writing"}
+                    {isLocked ? <EyeIcon size={17} /> : <EditIcon size={17} />}
                   </button>
                 </div>
               </div>

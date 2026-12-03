@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useParams, useNavigate } from "react-router-dom";
 import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
@@ -14,7 +14,7 @@ export default function BookReader() {
   const [book, setBook] = useState(null);
   const [loading, setLoading] = useState(true);
   const [fontScale, setFontScale] = useState(100); // Relative scale: 80% to 150%
-  const [readerTheme, setReaderTheme] = useState("sepia"); // 'light', 'sepia', 'dark'
+  const [readerTheme, setReaderTheme] = useState("light");
   const [page, setPage] = useState(1);
   const loggedBookRef = useRef(null);
 
@@ -23,6 +23,16 @@ export default function BookReader() {
       try {
         const res = await api.get(`/books/${id}`);
         setBook(res.data);
+
+        // Apply Author-defined Default Reading Theme
+        const rs = res.data?.readerSettings;
+        if (rs) {
+          const allowed = rs.allowedThemes?.length ? rs.allowedThemes : [rs.defaultTheme || "light"];
+          const def = rs.defaultTheme && allowed.includes(rs.defaultTheme) ? rs.defaultTheme : allowed[0];
+          setReaderTheme(def);
+        } else {
+          setReaderTheme("sepia");
+        }
 
         // Sirf actual Readers (purchaser) ke kholne par hi author analytics graph log hoga
         const userId = String(user?.id || user?._id || "");
@@ -41,13 +51,35 @@ export default function BookReader() {
     fetchBook();
   }, [id, toast, user?.role, user?.id, user?._id]);
 
-  const themes = {
-    light: { bg: "#ffffff", text: "#1e293b", paper: "#f8fafc", border: "#e2e8f0" },
-    sepia: { bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1", border: "#e5cfa0" },
-    dark: { bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b", border: "#334155" },
-  };
+  const themes = useMemo(() => {
+    const customBg = book?.readerSettings?.customBg || "#ffffff";
+    const customText = book?.readerSettings?.customText || "#1e293b";
+    return {
+      light: { label: "Light", bg: "#ffffff", text: "#1e293b", paper: "#f8fafc", border: "#e2e8f0" },
+      sepia: { label: "Warm Sepia", bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1", border: "#e5cfa0" },
+      dark: { label: "Dark", bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b", border: "#334155" },
+      custom: {
+        label: "Author Custom",
+        bg: customBg,
+        text: customText,
+        paper: customBg,
+        border: "rgba(148, 163, 184, 0.35)",
+      },
+    };
+  }, [book?.readerSettings]);
 
-  const currentTheme = themes[readerTheme] || themes.sepia;
+  const allowedThemeKeys = useMemo(() => {
+    const rs = book?.readerSettings;
+    if (!rs) return ["light", "sepia", "dark"];
+    const valid = ["light", "sepia", "dark", "custom"];
+    const list = (rs.allowedThemes || []).filter((k) => valid.includes(k));
+    if (rs.defaultTheme && valid.includes(rs.defaultTheme) && !list.includes(rs.defaultTheme)) {
+      list.unshift(rs.defaultTheme);
+    }
+    return list.length > 0 ? [...new Set(list)] : ["light"];
+  }, [book?.readerSettings]);
+
+  const currentTheme = themes[readerTheme] || themes.light;
 
   if (loading) {
     return (
@@ -100,7 +132,7 @@ export default function BookReader() {
           <span style={{ fontSize: "0.78rem", opacity: 0.75 }}>{book?.author}</span>
         </div>
 
-        {/* Relative Font Scale & Theme Controls */}
+        {/* Relative Font Scale & Author-Allowed Theme Controls */}
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <button
             type="button"
@@ -145,24 +177,44 @@ export default function BookReader() {
             A+
           </button>
 
-          {/* Theme Selector */}
-          <select
-            value={readerTheme}
-            onChange={(e) => setReaderTheme(e.target.value)}
-            style={{
-              width: "auto",
-              padding: "5px 10px",
-              borderRadius: 6,
-              background: currentTheme.bg,
-              color: currentTheme.text,
-              border: `1px solid ${currentTheme.border}`,
-              fontWeight: 600,
-            }}
-          >
-            <option value="light">Light</option>
-            <option value="sepia">Warm Sepia</option>
-            <option value="dark">Dark</option>
-          </select>
+          {/* Only show Theme Selector if Author allowed more than 1 theme */}
+          {allowedThemeKeys.length > 1 ? (
+            <select
+              value={readerTheme}
+              onChange={(e) => setReaderTheme(e.target.value)}
+              style={{
+                width: "auto",
+                padding: "5px 10px",
+                borderRadius: 6,
+                background: currentTheme.bg,
+                color: currentTheme.text,
+                border: `1px solid ${currentTheme.border}`,
+                fontWeight: 600,
+              }}
+            >
+              {allowedThemeKeys.map((key) => (
+                <option key={key} value={key}>
+                  {themes[key]?.label || key}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <span
+              title="Reading theme fixed by author for best content readability"
+              style={{
+                padding: "5px 10px",
+                borderRadius: 6,
+                fontSize: "0.78rem",
+                fontWeight: 600,
+                background: currentTheme.bg,
+                color: currentTheme.text,
+                border: `1px solid ${currentTheme.border}`,
+                opacity: 0.85,
+              }}
+            >
+              {currentTheme.label}
+            </span>
+          )}
         </div>
       </div>
 

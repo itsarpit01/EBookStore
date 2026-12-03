@@ -21,11 +21,12 @@ const PRESET_CATEGORIES = [
   "Mystery & Thriller",
 ];
 
-const READER_THEMES = {
-  light: { bg: "#ffffff", text: "#1e293b", paper: "#f8fafc", border: "#e2e8f0" },
-  sepia: { bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1", border: "#e5cfa0" },
-  dark: { bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b", border: "#334155" },
-};
+const THEME_OPTIONS = [
+  { key: "light", label: "Light" },
+  { key: "sepia", label: "Warm Sepia" },
+  { key: "dark", label: "Dark" },
+  { key: "custom", label: "Custom" },
+];
 
 const WORKFLOW_STEPS = [
   { num: 1, title: "Step 1: Book Details" },
@@ -33,6 +34,13 @@ const WORKFLOW_STEPS = [
   { num: 3, title: "Step 3: Finalize & Preview" },
   { num: 4, title: "Step 4: Send for Review" },
 ];
+
+const DEFAULT_READER_SETTINGS = {
+  defaultTheme: "light",
+  allowedThemes: ["light", "sepia"],
+  customBg: "#ffffff",
+  customText: "#1e293b",
+};
 
 const createDefaultChapter = () => ({
   chapterNumber: 1,
@@ -63,6 +71,9 @@ export default function EditorCreateBook() {
   const [coverImage, setCoverImage] = useState("");
   const [coverFile, setCoverFile] = useState(null);
 
+  // Author-Controlled Reader Theme Settings
+  const [readerSettings, setReaderSettings] = useState(DEFAULT_READER_SETTINGS);
+
   // Chapters & Active Editor State
   const [chapters, setChapters] = useState([createDefaultChapter()]);
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
@@ -77,7 +88,7 @@ export default function EditorCreateBook() {
   // Step 3 Reader-Side Preview State (Chapter Pagination + Relative Font Scale)
   const [previewPage, setPreviewPage] = useState(1);
   const [previewFontScale, setPreviewFontScale] = useState(100);
-  const [previewTheme, setPreviewTheme] = useState("sepia");
+  const [previewTheme, setPreviewTheme] = useState("light");
 
   // Analytics State inside Editor
   const [analyticsData, setAnalyticsData] = useState([]);
@@ -98,6 +109,8 @@ export default function EditorCreateBook() {
       setRejectionFeedback("");
       setCoverImage("");
       setCoverFile(null);
+      setReaderSettings(DEFAULT_READER_SETTINGS);
+      setPreviewTheme("light");
       setChapters([createDefaultChapter()]);
       setActiveChapterIdx(0);
       setDetailsCompleted(false);
@@ -128,6 +141,21 @@ export default function EditorCreateBook() {
         setRejectionFeedback(b.rejectionFeedback || "");
         setCoverImage(b.coverImage || "");
         setCoverFile(null);
+
+        const loadedSettings = b.readerSettings
+          ? {
+              defaultTheme: b.readerSettings.defaultTheme || "light",
+              allowedThemes:
+                Array.isArray(b.readerSettings.allowedThemes) && b.readerSettings.allowedThemes.length > 0
+                  ? b.readerSettings.allowedThemes
+                  : [b.readerSettings.defaultTheme || "light"],
+              customBg: b.readerSettings.customBg || "#ffffff",
+              customText: b.readerSettings.customText || "#1e293b",
+            }
+          : DEFAULT_READER_SETTINGS;
+
+        setReaderSettings(loadedSettings);
+        setPreviewTheme(loadedSettings.defaultTheme);
         setDetailsCompleted(true);
         setActiveChapterIdx(0);
         setPreviewPage(1);
@@ -146,6 +174,35 @@ export default function EditorCreateBook() {
     };
     loadBook();
   }, [id, navigate, toast, user?.name]);
+
+  // Reader Theme Controls Handlers
+  const handleSelectDefaultTheme = (themeKey) => {
+    setReaderSettings((prev) => {
+      const nextAllowed = prev.allowedThemes.includes(themeKey)
+        ? prev.allowedThemes
+        : [themeKey, ...prev.allowedThemes];
+      return {
+        ...prev,
+        defaultTheme: themeKey,
+        allowedThemes: nextAllowed,
+      };
+    });
+    setPreviewTheme(themeKey);
+  };
+
+  const handleToggleAllowedTheme = (themeKey) => {
+    setReaderSettings((prev) => {
+      if (prev.defaultTheme === themeKey) return prev; // Default theme stays enabled
+      const exists = prev.allowedThemes.includes(themeKey);
+      const nextAllowed = exists
+        ? prev.allowedThemes.filter((t) => t !== themeKey)
+        : [...prev.allowedThemes, themeKey];
+      return {
+        ...prev,
+        allowedThemes: nextAllowed.length > 0 ? nextAllowed : [prev.defaultTheme],
+      };
+    });
+  };
 
   // Load analytics when analytics modal opens
   const fetchAnalytics = async (tf = "week") => {
@@ -235,7 +292,7 @@ export default function EditorCreateBook() {
     return chapters.reduce((sum, ch) => sum + (ch.pagesCount || 1), 0);
   }, [chapters]);
 
-  // Core helper: Persist draft + optional cover image cleanly
+  // Core helper: Persist draft + readerSettings + optional cover image cleanly
   const persistManuscript = async ({ redirectIfNew = true } = {}) => {
     const cleanTitle = title.trim() || "Untitled Manuscript";
     const cleanAuthor = author.trim() || user?.name || "Author";
@@ -247,6 +304,7 @@ export default function EditorCreateBook() {
       formData.append("category", category);
       formData.append("price", price);
       formData.append("creditPrice", creditPrice);
+      formData.append("readerSettings", JSON.stringify(readerSettings));
       if (coverFile) {
         formData.append("coverImage", coverFile);
       }
@@ -266,6 +324,7 @@ export default function EditorCreateBook() {
         category,
         price,
         creditPrice,
+        readerSettings,
         chapters,
       });
 
@@ -281,6 +340,7 @@ export default function EditorCreateBook() {
       category,
       price,
       creditPrice,
+      readerSettings,
       chapters,
     });
 
@@ -368,6 +428,7 @@ export default function EditorCreateBook() {
       }
     }
 
+    setPreviewTheme(readerSettings.defaultTheme || "light");
     setPreviewPage(1);
     setCurrentStep(3);
   };
@@ -387,13 +448,29 @@ export default function EditorCreateBook() {
     }
   };
 
+  const previewThemes = useMemo(
+    () => ({
+      light: { label: "Light", bg: "#ffffff", text: "#1e293b", paper: "#f8fafc", border: "#e2e8f0" },
+      sepia: { label: "Warm Sepia", bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1", border: "#e5cfa0" },
+      dark: { label: "Dark", bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b", border: "#334155" },
+      custom: {
+        label: "Author Custom",
+        bg: readerSettings.customBg || "#ffffff",
+        text: readerSettings.customText || "#1e293b",
+        paper: readerSettings.customBg || "#ffffff",
+        border: "rgba(148, 163, 184, 0.35)",
+      },
+    }),
+    [readerSettings.customBg, readerSettings.customText]
+  );
+
   if (loading) {
     return <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>Loading Author Studio...</div>;
   }
 
   const isReadOnly = status === "submitted" || status === "published";
   const activePreviewChapter = chapters[previewPage - 1] || chapters[0];
-  const currentReaderTheme = READER_THEMES[previewTheme] || READER_THEMES.sepia;
+  const currentReaderTheme = previewThemes[previewTheme] || previewThemes[readerSettings.defaultTheme] || previewThemes.light;
   const relativePreviewRem = ((previewFontScale / 100) * 1.15).toFixed(3);
   const coverPreviewUrl = coverFile
     ? URL.createObjectURL(coverFile)
@@ -402,6 +479,9 @@ export default function EditorCreateBook() {
       ? coverImage
       : `${SERVER_URL}${coverImage}`
     : null;
+
+  const showCustomColorPickers =
+    readerSettings.defaultTheme === "custom" || readerSettings.allowedThemes.includes("custom");
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -550,20 +630,20 @@ export default function EditorCreateBook() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          STEP 1 FULL PAGE VIEW: Book Details & Pricing
+          STEP 1 FULL PAGE VIEW: Book Details, Pricing & Reader Theme
       ══════════════════════════════════════════════════════════════ */}
       {currentStep === 1 && (
         <form
           onSubmit={handleCompleteStep1Details}
           className="card"
-          style={{ maxWidth: 880, width: "100%", margin: "8px auto", padding: "28px 30px" }}
+          style={{ maxWidth: 900, width: "100%", margin: "8px auto", padding: "28px 30px" }}
         >
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 22, flexWrap: "wrap", gap: 12 }}>
             <div>
               <span className="badge" style={{ marginBottom: 8 }}>Step 1 of 4</span>
-              <h2 style={{ margin: "4px 0 4px", fontSize: "1.4rem" }}>Book Details & Pricing</h2>
+              <h2 style={{ margin: "4px 0 4px", fontSize: "1.4rem" }}>Book Details & Reader Theme</h2>
               <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
-                Enter your book title, pen name, category, pricing, and cover before writing chapters.
+                Configure book metadata, pricing, cover, and control which themes readers can use.
               </p>
             </div>
             <Link to="/editor" className="btn btn-soft btn-sm">
@@ -662,12 +742,177 @@ export default function EditorCreateBook() {
             </div>
           </div>
 
+          {/* ── Author-Controlled Reader Theme Settings ── */}
+          <div
+            style={{
+              marginTop: 24,
+              padding: "18px 20px",
+              borderRadius: 12,
+              background: "var(--soft-2)",
+              border: "1px solid var(--border)",
+            }}
+          >
+            <div style={{ marginBottom: 14 }}>
+              <h4 style={{ margin: "0 0 4px", fontSize: "0.98rem" }}>Reader Theme Controls</h4>
+              <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--muted)" }}>
+                Choose the default reading theme and decide which themes readers are allowed to switch to (disable Dark mode if your text colors or diagrams need a light background).
+              </p>
+            </div>
+
+            {/* Default Theme Selector */}
+            <div style={{ marginBottom: 16 }}>
+              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>
+                Default Reading Theme:
+              </label>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                {THEME_OPTIONS.map((opt) => {
+                  const isSelected = readerSettings.defaultTheme === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      type="button"
+                      disabled={isReadOnly}
+                      onClick={() => handleSelectDefaultTheme(opt.key)}
+                      style={{
+                        padding: "7px 14px",
+                        borderRadius: 999,
+                        fontSize: "0.8rem",
+                        fontWeight: 700,
+                        cursor: isReadOnly ? "not-allowed" : "pointer",
+                        border: isSelected ? "1px solid #0284c7" : "1px solid var(--border)",
+                        background: isSelected ? "#0284c7" : "var(--surface)",
+                        color: isSelected ? "#ffffff" : "var(--text)",
+                        transition: "all 0.15s ease",
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Allowed Themes Checkboxes */}
+            <div>
+              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>
+                Themes Allowed for Readers:
+              </label>
+              <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                {THEME_OPTIONS.map((opt) => {
+                  const checked = readerSettings.allowedThemes.includes(opt.key);
+                  const isDefault = readerSettings.defaultTheme === opt.key;
+                  return (
+                    <label
+                      key={opt.key}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        gap: 8,
+                        fontSize: "0.84rem",
+                        fontWeight: 600,
+                        cursor: isReadOnly || isDefault ? "default" : "pointer",
+                        color: "var(--text)",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={isReadOnly || isDefault}
+                        onChange={() => handleToggleAllowedTheme(opt.key)}
+                        style={{ width: 16, height: 16, cursor: isReadOnly || isDefault ? "default" : "pointer" }}
+                      />
+                      <span>
+                        {opt.label}
+                        {isDefault ? " (Default)" : ""}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Custom Color Pickers + Mini Live Preview */}
+            {showCustomColorPickers && (
+              <div
+                style={{
+                  marginTop: 16,
+                  paddingTop: 14,
+                  borderTop: "1px dashed var(--border)",
+                  display: "grid",
+                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                  gap: 16,
+                  alignItems: "center",
+                }}
+              >
+                <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
+                      Custom Background
+                    </label>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <input
+                        type="color"
+                        disabled={isReadOnly}
+                        value={readerSettings.customBg}
+                        onChange={(e) =>
+                          setReaderSettings((prev) => ({ ...prev, customBg: e.target.value }))
+                        }
+                        style={{ width: 42, height: 36, padding: 2, cursor: "pointer" }}
+                      />
+                      <span style={{ fontFamily: "monospace", fontSize: "0.8rem", color: "var(--muted)" }}>
+                        {readerSettings.customBg}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
+                      Custom Text Color
+                    </label>
+                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                      <input
+                        type="color"
+                        disabled={isReadOnly}
+                        value={readerSettings.customText}
+                        onChange={(e) =>
+                          setReaderSettings((prev) => ({ ...prev, customText: e.target.value }))
+                        }
+                        style={{ width: 42, height: 36, padding: 2, cursor: "pointer" }}
+                      />
+                      <span style={{ fontFamily: "monospace", fontSize: "0.8rem", color: "var(--muted)" }}>
+                        {readerSettings.customText}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Live Mini Sample */}
+                <div
+                  style={{
+                    padding: "12px 16px",
+                    borderRadius: 10,
+                    background: readerSettings.customBg,
+                    color: readerSettings.customText,
+                    border: "1px solid var(--border)",
+                    fontFamily: "Georgia, serif",
+                    fontSize: "0.9rem",
+                  }}
+                >
+                  <strong>Custom Theme Preview</strong>
+                  <div style={{ opacity: 0.85, marginTop: 2, fontSize: "0.82rem" }}>
+                    Sample chapter paragraph in your custom reader palette.
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+
           <div
             style={{
               display: "flex",
               justifyContent: "space-between",
               alignItems: "center",
-              marginTop: 28,
+              marginTop: 24,
               paddingTop: 18,
               borderTop: "1px solid var(--border)",
               flexWrap: "wrap",
@@ -937,7 +1182,7 @@ export default function EditorCreateBook() {
               <span className="badge" style={{ marginBottom: 4 }}>Step 3 of 4</span>
               <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Finalize & Reader-Side Preview</h3>
               <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-                Verify exactly how readers will view your book before sending it for Admin review.
+                Preview reflects only the themes you allowed in Step 1.
               </span>
             </div>
 
@@ -1038,23 +1283,42 @@ export default function EditorCreateBook() {
                   A+
                 </button>
 
-                <select
-                  value={previewTheme}
-                  onChange={(e) => setPreviewTheme(e.target.value)}
-                  style={{
-                    width: "auto",
-                    padding: "5px 10px",
-                    borderRadius: 6,
-                    background: currentReaderTheme.bg,
-                    color: currentReaderTheme.text,
-                    border: `1px solid ${currentReaderTheme.border}`,
-                    fontWeight: 600,
-                  }}
-                >
-                  <option value="light">Light</option>
-                  <option value="sepia">Warm Sepia</option>
-                  <option value="dark">Dark</option>
-                </select>
+                {readerSettings.allowedThemes.length > 1 ? (
+                  <select
+                    value={previewTheme}
+                    onChange={(e) => setPreviewTheme(e.target.value)}
+                    style={{
+                      width: "auto",
+                      padding: "5px 10px",
+                      borderRadius: 6,
+                      background: currentReaderTheme.bg,
+                      color: currentReaderTheme.text,
+                      border: `1px solid ${currentReaderTheme.border}`,
+                      fontWeight: 600,
+                    }}
+                  >
+                    {readerSettings.allowedThemes.map((key) => (
+                      <option key={key} value={key}>
+                        {previewThemes[key]?.label || key}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span
+                    style={{
+                      padding: "5px 10px",
+                      borderRadius: 6,
+                      fontSize: "0.78rem",
+                      fontWeight: 600,
+                      background: currentReaderTheme.bg,
+                      color: currentReaderTheme.text,
+                      border: `1px solid ${currentReaderTheme.border}`,
+                      opacity: 0.85,
+                    }}
+                  >
+                    {currentReaderTheme.label}
+                  </span>
+                )}
               </div>
             </div>
 
@@ -1210,6 +1474,10 @@ export default function EditorCreateBook() {
                 <span><strong style={{ color: "var(--text)" }}>{totalWords}</strong> Words</span>
                 <span><strong style={{ color: "var(--text)" }}>~{totalPages}</strong> Page(s)</span>
                 <span><strong style={{ color: "var(--primary)" }}>₹{price}</strong> Lifetime • {creditPrice} Credits</span>
+              </div>
+              <div style={{ fontSize: "0.78rem", color: "var(--muted)", marginTop: 6 }}>
+                Default Theme: <strong style={{ color: "var(--text)" }}>{previewThemes[readerSettings.defaultTheme]?.label}</strong>{" "}
+                • Allowed: <strong style={{ color: "var(--text)" }}>{readerSettings.allowedThemes.map((k) => previewThemes[k]?.label || k).join(", ")}</strong>
               </div>
             </div>
           </div>

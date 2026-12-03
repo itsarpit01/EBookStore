@@ -3,6 +3,46 @@ import Book from "../models/Book.js";
 // Helper: Safely get logged-in User ID (JWT payload uses req.user.id)
 const getUserId = (req) => String(req.user?.id || req.user?._id || "");
 
+// Helper: Safely sanitize Author's Reader Theme Settings
+const sanitizeReaderSettings = (raw) => {
+  let settings = raw;
+  if (typeof raw === "string") {
+    try {
+      settings = JSON.parse(raw);
+    } catch {
+      settings = {};
+    }
+  }
+  if (!settings || typeof settings !== "object") settings = {};
+
+  const validThemes = ["light", "sepia", "dark", "custom"];
+  const defaultTheme = validThemes.includes(settings.defaultTheme) ? settings.defaultTheme : "light";
+
+  let allowedThemes = Array.isArray(settings.allowedThemes)
+    ? settings.allowedThemes.filter((t) => validThemes.includes(t))
+    : ["light", "sepia"];
+
+  if (!allowedThemes.includes(defaultTheme)) {
+    allowedThemes = [defaultTheme, ...allowedThemes];
+  }
+  if (allowedThemes.length === 0) {
+    allowedThemes = [defaultTheme];
+  }
+
+  return {
+    defaultTheme,
+    allowedThemes: [...new Set(allowedThemes)],
+    customBg:
+      typeof settings.customBg === "string" && settings.customBg.trim()
+        ? settings.customBg.trim()
+        : "#ffffff",
+    customText:
+      typeof settings.customText === "string" && settings.customText.trim()
+        ? settings.customText.trim()
+        : "#1e293b",
+  };
+};
+
 // ── 1. Get All Manuscripts created by the logged-in Editor ──
 export const getMyManuscripts = async (req, res) => {
   try {
@@ -20,7 +60,7 @@ export const getMyManuscripts = async (req, res) => {
 // ── 2. Create a New Manuscript Draft ──
 export const createManuscript = async (req, res) => {
   try {
-    const { title, author, category, price, creditPrice } = req.body;
+    const { title, author, category, price, creditPrice, readerSettings } = req.body;
     const userId = getUserId(req);
 
     const generatedIsbn = `EBK-${Date.now().toString().slice(-8)}-${Math.floor(Math.random() * 899 + 100)}`;
@@ -36,6 +76,7 @@ export const createManuscript = async (req, res) => {
       availableCopies: 9999,
       createdBy: userId,
       status: "draft",
+      readerSettings: sanitizeReaderSettings(readerSettings),
       coverImage: req.file ? `/uploads/books/${req.file.filename}` : "",
       chapters: [
         {
@@ -91,13 +132,16 @@ export const updateManuscript = async (req, res) => {
       return res.status(400).json({ message: "Published books cannot be edited directly." });
     }
 
-    const { title, author, category, price, creditPrice, chapters } = req.body;
+    const { title, author, category, price, creditPrice, chapters, readerSettings } = req.body;
 
     if (title) book.title = title.trim();
     if (author) book.author = author.trim();
     if (category) book.category = category.trim();
     if (price !== undefined) book.price = Number(price);
     if (creditPrice !== undefined) book.creditPrice = Number(creditPrice);
+    if (readerSettings !== undefined) {
+      book.readerSettings = sanitizeReaderSettings(readerSettings);
+    }
 
     let parsedChapters = chapters;
     if (typeof chapters === "string") {

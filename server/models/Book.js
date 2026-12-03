@@ -33,6 +33,21 @@ const bookSchema = new mongoose.Schema(
     submittedAt: { type: Date, default: null },
     publishedAt: { type: Date, default: null },
 
+    // ── Author-Controlled Reader Theme Settings ──
+    readerSettings: {
+      defaultTheme: {
+        type: String,
+        enum: ["light", "sepia", "dark", "custom"],
+        default: "light",
+      },
+      allowedThemes: {
+        type: [String],
+        default: ["light", "sepia"], // Dark mode sirf jab author allow kare
+      },
+      customBg: { type: String, default: "#ffffff", trim: true },
+      customText: { type: String, default: "#1e293b", trim: true },
+    },
+
     // ── Manuscript Content (Chapters & Pages) ──
     chapters: [chapterSchema],
 

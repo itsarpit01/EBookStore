@@ -63,3 +63,35 @@ test("Reader relative font scale clamps between 80% and 150% and converts to rem
   assert.equal(toRem(100), 1.15);
   assert.equal(toRem(120), 1.38);
 });
+
+// ── Test 5: Author-Controlled Reader Theme Sanitization ──
+test("Author readerSettings restricts disallowed themes and preserves custom theme", () => {
+  const sanitizeReaderSettings = (settings) => {
+    const validThemes = ["light", "sepia", "dark", "custom"];
+    const defaultTheme = validThemes.includes(settings?.defaultTheme) ? settings.defaultTheme : "light";
+    let allowedThemes = Array.isArray(settings?.allowedThemes)
+      ? settings.allowedThemes.filter((t) => validThemes.includes(t))
+      : ["light", "sepia"];
+
+    if (!allowedThemes.includes(defaultTheme)) allowedThemes = [defaultTheme, ...allowedThemes];
+    return {
+      defaultTheme,
+      allowedThemes: [...new Set(allowedThemes)],
+      customBg: settings?.customBg || "#ffffff",
+      customText: settings?.customText || "#1e293b",
+    };
+  };
+
+  // Author allows only Light & Custom (blocks Dark mode)
+  const res = sanitizeReaderSettings({
+    defaultTheme: "custom",
+    allowedThemes: ["light"],
+    customBg: "#f0fdf4",
+    customText: "#14532d",
+  });
+
+  assert.equal(res.defaultTheme, "custom");
+  assert.deepEqual(res.allowedThemes, ["custom", "light"]);
+  assert.equal(res.allowedThemes.includes("dark"), false);
+  assert.equal(res.customBg, "#f0fdf4");
+});
