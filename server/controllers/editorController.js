@@ -199,18 +199,25 @@ export const submitManuscriptForReview = async (req, res) => {
   }
 };
 
-// ── 6. Day, Week, Month Reader Engagement Analytics for Graph (Real Data Only) ──
+// ── 6. Day, Week, Month Reader Engagement Analytics (Book-Wise Filter + Overall Studio Summary) ──
 export const getEditorAnalytics = async (req, res) => {
   try {
     const timeframe = req.query.timeframe || "week"; // 'day', 'week', 'month'
+    const bookId = req.query.bookId || "all";
     const userId = getUserId(req);
 
     // Sirf logged in editor ki books
     const myBooks = await Book.find({ createdBy: userId });
     const publishedBooks = myBooks.filter((b) => b.status === "published");
 
-    // Published books ke saare actual reader logs
-    const allLogs = publishedBooks.flatMap((b) => b.readerLogs || []);
+    // Book-wise filter sirf graphs ke liye (default: all published books)
+    const targetBooks =
+      bookId && bookId !== "all"
+        ? publishedBooks.filter((b) => String(b._id) === String(bookId))
+        : publishedBooks;
+
+    const scopedLogs = targetBooks.flatMap((b) => b.readerLogs || []);
+    const allPublishedLogs = publishedBooks.flatMap((b) => b.readerLogs || []);
 
     let graphData = [];
     const now = new Date();
@@ -221,7 +228,7 @@ export const getEditorAnalytics = async (req, res) => {
       graphData = hours.map((h, i) => {
         const startHour = i * 4;
         const endHour = startHour + 4;
-        const logsInInterval = allLogs.filter((log) => {
+        const logsInInterval = scopedLogs.filter((log) => {
           const d = new Date(log.date);
           const isToday = d.toDateString() === now.toDateString();
           const hr = d.getHours();
@@ -235,7 +242,7 @@ export const getEditorAnalytics = async (req, res) => {
       // Days of the Week: Mon to Sun
       const days = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
       graphData = days.map((d, i) => {
-        const logsForDay = allLogs.filter((log) => {
+        const logsForDay = scopedLogs.filter((log) => {
           const logDate = new Date(log.date);
           const logDay = (logDate.getDay() + 6) % 7; // 0 = Mon, 6 = Sun
           const diffDays = Math.floor((now - logDate) / (1000 * 60 * 60 * 24));
@@ -250,7 +257,7 @@ export const getEditorAnalytics = async (req, res) => {
       const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
       const currentYear = now.getFullYear();
       graphData = months.map((m, i) => {
-        const logsForMonth = allLogs.filter((log) => {
+        const logsForMonth = scopedLogs.filter((log) => {
           const logDate = new Date(log.date);
           return logDate.getMonth() === i && logDate.getFullYear() === currentYear;
         });
@@ -265,13 +272,22 @@ export const getEditorAnalytics = async (req, res) => {
     const inReviewCount = myBooks.filter((b) => b.status === "submitted").length;
     const draftCount = myBooks.filter((b) => b.status === "draft").length;
 
-    // Real lifetime readers and total pages
-    const lifetimeReaders = new Set(allLogs.map((l) => String(l.reader || l._id))).size;
-    const totalPagesRead = allLogs.reduce((sum, l) => sum + (l.pagesRead || 0), 0);
+    // Overall studio totals (top stat cards ke liye)
+    const lifetimeReaders = new Set(allPublishedLogs.map((l) => String(l.reader || l._id))).size;
+    const totalPagesRead = allPublishedLogs.reduce((sum, l) => sum + (l.pagesRead || 0), 0);
+
+    // Filtered book totals (graph header ke liye)
+    const scopedReaders = new Set(scopedLogs.map((l) => String(l.reader || l._id))).size;
+    const scopedPagesRead = scopedLogs.reduce((sum, l) => sum + (l.pagesRead || 0), 0);
 
     res.json({
       timeframe,
+      bookId,
       graphData,
+      graphSummary: {
+        readers: scopedReaders,
+        pagesRead: scopedPagesRead,
+      },
       summary: {
         totalManuscripts,
         publishedCount,

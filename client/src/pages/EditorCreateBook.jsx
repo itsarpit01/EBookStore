@@ -5,8 +5,6 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
 import QuillEditor from "../components/QuillEditor";
-import ReaderAnalyticsChart from "../components/ReaderAnalyticsChart";
-import Modal from "../components/Modal";
 import DropZone from "../components/DropZone";
 import { PlusIcon, TrashIcon, CheckIcon } from "../components/Icons";
 
@@ -82,17 +80,10 @@ export default function EditorCreateBook() {
   const [currentStep, setCurrentStep] = useState(id ? 2 : 1);
   const [detailsCompleted, setDetailsCompleted] = useState(Boolean(id));
 
-  // Optional Utility Modal (Reader Graph)
-  const [showAnalyticsModal, setShowAnalyticsModal] = useState(false);
-
   // Step 3 Reader-Side Preview State (Chapter Pagination + Relative Font Scale)
   const [previewPage, setPreviewPage] = useState(1);
   const [previewFontScale, setPreviewFontScale] = useState(100);
   const [previewTheme, setPreviewTheme] = useState("light");
-
-  // Analytics State inside Editor
-  const [analyticsData, setAnalyticsData] = useState([]);
-  const [analyticsTimeframe, setAnalyticsTimeframe] = useState("week");
 
   // Reset ALL fields cleanly when opening /editor/create, or load book when opening /editor/books/:id
   useEffect(() => {
@@ -202,26 +193,6 @@ export default function EditorCreateBook() {
         allowedThemes: nextAllowed.length > 0 ? nextAllowed : [prev.defaultTheme],
       };
     });
-  };
-
-  // Load analytics when analytics modal opens
-  const fetchAnalytics = async (tf = "week") => {
-    try {
-      const res = await api.get(`/editor/analytics?timeframe=${tf}`);
-      setAnalyticsData(res.data.graphData || []);
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleOpenAnalytics = () => {
-    setShowAnalyticsModal(true);
-    fetchAnalytics(analyticsTimeframe);
-  };
-
-  const handleTimeframeChange = (tf) => {
-    setAnalyticsTimeframe(tf);
-    fetchAnalytics(tf);
   };
 
   // Active Chapter Helpers
@@ -594,22 +565,6 @@ export default function EditorCreateBook() {
               ? "Changes Requested"
               : "Saved as Draft"}
           </span>
-
-          {bookId && (
-            <button
-              type="button"
-              className="btn btn-soft btn-sm"
-              onClick={handleOpenAnalytics}
-              style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
-            >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
-                <line x1="18" y1="20" x2="18" y2="10" />
-                <line x1="12" y1="20" x2="12" y2="4" />
-                <line x1="6" y1="20" x2="6" y2="14" />
-              </svg>
-              Reader Graph
-            </button>
-          )}
         </div>
       </div>
 
@@ -1530,25 +1485,6 @@ export default function EditorCreateBook() {
             )}
           </div>
         </div>
-      )}
-
-      {/* ── Optional Utility Modal: Reader Analytics Graph ── */}
-      {showAnalyticsModal && (
-        <Modal
-          title="Reader Engagement Graph"
-          onClose={() => setShowAnalyticsModal(false)}
-          footer={
-            <button type="button" className="btn btn-soft" onClick={() => setShowAnalyticsModal(false)}>
-              Close
-            </button>
-          }
-        >
-          <ReaderAnalyticsChart
-            data={analyticsData}
-            timeframe={analyticsTimeframe}
-            onTimeframeChange={handleTimeframeChange}
-          />
-        </Modal>
       )}
     </div>
   );

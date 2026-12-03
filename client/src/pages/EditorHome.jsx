@@ -17,17 +17,20 @@ export default function EditorHome() {
   // Analytics State
   const [analyticsData, setAnalyticsData] = useState([]);
   const [summary, setSummary] = useState({});
+  const [graphSummary, setGraphSummary] = useState(null);
   const [timeframe, setTimeframe] = useState("week");
+  const [selectedBookId, setSelectedBookId] = useState("all");
 
-  const loadData = async (tf = "week") => {
+  const loadData = async (tf = "week", bId = "all") => {
     try {
       const [booksRes, analyticsRes] = await Promise.all([
         api.get("/editor/my-books"),
-        api.get(`/editor/analytics?timeframe=${tf}`),
+        api.get(`/editor/analytics?timeframe=${tf}&bookId=${bId}`),
       ]);
       setManuscripts(booksRes.data || []);
       setAnalyticsData(analyticsRes.data.graphData || []);
       setSummary(analyticsRes.data.summary || {});
+      setGraphSummary(analyticsRes.data.graphSummary || null);
     } catch {
       toast.error("Failed to load author studio data");
     } finally {
@@ -35,13 +38,28 @@ export default function EditorHome() {
     }
   };
 
+  const loadAnalyticsOnly = async (tf, bId) => {
+    try {
+      const analyticsRes = await api.get(`/editor/analytics?timeframe=${tf}&bookId=${bId}`);
+      setAnalyticsData(analyticsRes.data.graphData || []);
+      setGraphSummary(analyticsRes.data.graphSummary || null);
+    } catch {
+      toast.error("Failed to filter analytics");
+    }
+  };
+
   useEffect(() => {
-    loadData(timeframe);
+    loadData(timeframe, selectedBookId);
   }, []);
 
   const handleTimeframeChange = (tf) => {
     setTimeframe(tf);
-    loadData(tf);
+    loadAnalyticsOnly(tf, selectedBookId);
+  };
+
+  const handleBookFilterChange = (bId) => {
+    setSelectedBookId(bId);
+    loadAnalyticsOnly(timeframe, bId);
   };
 
   return (
@@ -106,12 +124,16 @@ export default function EditorHome() {
         </div>
       </div>
 
-      {/* ── Reader Engagement Graph (Day / Week / Month) ── */}
+      {/* ── Reader Engagement Graph (Book Filter + Day/Week/Month + Bar & Line) ── */}
       <div style={{ marginBottom: 28 }}>
         <ReaderAnalyticsChart
           data={analyticsData}
           timeframe={timeframe}
           onTimeframeChange={handleTimeframeChange}
+          books={manuscripts.filter((b) => b.status === "published")}
+          selectedBookId={selectedBookId}
+          onBookChange={handleBookFilterChange}
+          graphSummary={graphSummary}
         />
       </div>
 

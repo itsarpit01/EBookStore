@@ -95,3 +95,29 @@ test("Author readerSettings restricts disallowed themes and preserves custom the
   assert.equal(res.allowedThemes.includes("dark"), false);
   assert.equal(res.customBg, "#f0fdf4");
 });
+// ── Test 6: Book-Wise Analytics Filtering Logic ──
+test("Analytics book filter isolates logs for a single published book or combines all published books", () => {
+  const myBooks = [
+    { _id: "b1", status: "published", readerLogs: [{ reader: "u1", pagesRead: 3 }] },
+    { _id: "b2", status: "published", readerLogs: [{ reader: "u2", pagesRead: 5 }] },
+    { _id: "b3", status: "draft", readerLogs: [{ reader: "u3", pagesRead: 9 }] },
+  ];
+
+  const getScopedLogs = (books, bookId = "all") => {
+    const published = books.filter((b) => b.status === "published");
+    const target =
+      bookId && bookId !== "all"
+        ? published.filter((b) => String(b._id) === String(bookId))
+        : published;
+    return target.flatMap((b) => b.readerLogs || []);
+  };
+
+  const allLogs = getScopedLogs(myBooks, "all");
+  assert.equal(allLogs.length, 2);
+  assert.equal(allLogs.reduce((s, l) => s + l.pagesRead, 0), 8);
+
+  const b2Logs = getScopedLogs(myBooks, "b2");
+  assert.equal(b2Logs.length, 1);
+  assert.equal(b2Logs[0].reader, "u2");
+  assert.equal(b2Logs[0].pagesRead, 5);
+});
