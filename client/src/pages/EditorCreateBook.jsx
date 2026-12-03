@@ -371,7 +371,7 @@ export default function EditorCreateBook() {
     }
   };
 
-  // Save Draft or Live Published Content + Theme
+  // Save Draft or Live Content + Theme
   const handleSaveDraft = async () => {
     if (!title.trim()) {
       setCurrentStep(1);
@@ -381,7 +381,13 @@ export default function EditorCreateBook() {
     setSaving(true);
     try {
       await persistManuscript({ redirectIfNew: true });
-      toast.success(status === "published" ? "Published book updates saved!" : "Draft saved successfully");
+      toast.success(
+        status === "published"
+          ? "Published book updates saved!"
+          : status === "submitted"
+          ? "Manuscript updates saved!"
+          : "Draft saved successfully"
+      );
     } catch (err) {
       toast.error(getErrorMessage(err, "Failed to save updates"));
     } finally {
@@ -397,17 +403,15 @@ export default function EditorCreateBook() {
       return;
     }
 
-    if (!isReadOnly) {
-      setSaving(true);
-      try {
-        await persistManuscript({ redirectIfNew: true });
-      } catch (err) {
-        toast.error(getErrorMessage(err, "Could not auto-save chapters before preview"));
-        setSaving(false);
-        return;
-      } finally {
-        setSaving(false);
-      }
+    setSaving(true);
+    try {
+      await persistManuscript({ redirectIfNew: true });
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Could not auto-save chapters before preview"));
+      setSaving(false);
+      return;
+    } finally {
+      setSaving(false);
     }
 
     const safeDefault = VALID_THEME_KEYS.includes(readerSettings.defaultTheme)
@@ -420,17 +424,15 @@ export default function EditorCreateBook() {
 
   // Step 4: Save Step 3 theme changes before moving to Review Summary
   const handleGoToStep4Review = async () => {
-    if (!isReadOnly) {
-      setSaving(true);
-      try {
-        await persistManuscript({ redirectIfNew: true });
-      } catch (err) {
-        toast.error(getErrorMessage(err, "Could not save theme settings"));
-        setSaving(false);
-        return;
-      } finally {
-        setSaving(false);
-      }
+    setSaving(true);
+    try {
+      await persistManuscript({ redirectIfNew: true });
+    } catch (err) {
+      toast.error(getErrorMessage(err, "Could not save theme settings"));
+      setSaving(false);
+      return;
+    } finally {
+      setSaving(false);
     }
     setCurrentStep(4);
   };
@@ -469,7 +471,7 @@ export default function EditorCreateBook() {
     return <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>Loading Author Studio...</div>;
   }
 
-  const isReadOnly = status === "submitted"; // Sirf Under Review par edits locked rahenge
+  const isUnderReview = status === "submitted";
   const isPublished = status === "published";
   const isIdentityLocked = Boolean(bookId); // Create hone ke baad Title & Author fixed
 
@@ -510,12 +512,9 @@ export default function EditorCreateBook() {
             const isCompleted =
               (step.num === 1 && detailsCompleted && currentStep > 1) ||
               step.num < currentStep ||
-              ((isReadOnly || isPublished) && step.num === 4);
+              ((isUnderReview || isPublished) && step.num === 4);
 
-            const canJump =
-              step.num === 1
-                ? !isReadOnly || detailsCompleted
-                : detailsCompleted;
+            const canJump = step.num === 1 ? true : detailsCompleted;
 
             return (
               <div key={step.num} style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
@@ -657,7 +656,7 @@ export default function EditorCreateBook() {
                 <input
                   type="text"
                   autoFocus={!isIdentityLocked}
-                  disabled={isIdentityLocked || isReadOnly}
+                  disabled={isIdentityLocked}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Neural Horizons: The AI Era"
@@ -672,7 +671,7 @@ export default function EditorCreateBook() {
                 <label>Author / Pen Name * {isIdentityLocked ? "(Fixed)" : ""}</label>
                 <input
                   type="text"
-                  disabled={isIdentityLocked || isReadOnly}
+                  disabled={isIdentityLocked}
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
                   placeholder="Your name or pseudonym..."
@@ -686,7 +685,6 @@ export default function EditorCreateBook() {
               <div className="field">
                 <label>Category</label>
                 <select
-                  disabled={isReadOnly}
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                 >
@@ -704,7 +702,6 @@ export default function EditorCreateBook() {
                   <input
                     type="number"
                     min="0"
-                    disabled={isReadOnly}
                     value={price}
                     onChange={(e) => {
                       setPrice(e.target.value);
@@ -717,7 +714,6 @@ export default function EditorCreateBook() {
                   <input
                     type="number"
                     min="1"
-                    disabled={isReadOnly}
                     value={creditPrice}
                     onChange={(e) => setCreditPrice(e.target.value)}
                   />
@@ -731,7 +727,7 @@ export default function EditorCreateBook() {
                 <label>Book Cover Image (Optional)</label>
                 <DropZone
                   currentUrl={coverPreviewUrl}
-                  onFile={(file) => !isReadOnly && setCoverFile(file)}
+                  onFile={(file) => setCoverFile(file)}
                   label="Click or drag cover image here"
                 />
                 <span className="hint">Recommended: Vertical cover (JPEG, PNG, or WEBP under 2MB)</span>
@@ -755,21 +751,15 @@ export default function EditorCreateBook() {
               Cancel
             </button>
 
-            {isReadOnly ? (
-              <button type="button" className="btn" onClick={() => setCurrentStep(2)}>
-                Go to Step 2: View Chapters →
-              </button>
-            ) : (
-              <button type="submit" className="btn" disabled={saving}>
-                {saving
-                  ? "Saving..."
-                  : isPublished
-                  ? "Save Details & Go to Step 2 →"
-                  : detailsCompleted
-                  ? "Save & Go to Step 2: Write Chapters →"
-                  : "Create Book & Go to Step 2: Write Chapters →"}
-              </button>
-            )}
+            <button type="submit" className="btn" disabled={saving}>
+              {saving
+                ? "Saving..."
+                : isPublished || isUnderReview
+                ? "Save Details & Go to Step 2 →"
+                : detailsCompleted
+                ? "Save & Go to Step 2: Write Chapters →"
+                : "Create Book & Go to Step 2: Write Chapters →"}
+            </button>
           </div>
         </form>
       )}
@@ -822,16 +812,20 @@ export default function EditorCreateBook() {
             </div>
 
             <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              {!isReadOnly && (
-                <button
-                  type="button"
-                  className="btn btn-soft btn-sm"
-                  disabled={saving}
-                  onClick={handleSaveDraft}
-                >
-                  {saving ? "Saving..." : isPublished ? "Save Live Updates" : "Save Draft"}
-                </button>
-              )}
+              <button
+                type="button"
+                className="btn btn-soft btn-sm"
+                disabled={saving}
+                onClick={handleSaveDraft}
+              >
+                {saving
+                  ? "Saving..."
+                  : isPublished
+                  ? "Save Live Updates"
+                  : isUnderReview
+                  ? "Save Updates"
+                  : "Save Draft"}
+              </button>
 
               <button
                 type="button"
@@ -846,7 +840,7 @@ export default function EditorCreateBook() {
                 }}
                 onClick={handleGoToStep3Preview}
               >
-                {isReadOnly ? "Go to Step 3: Reader Preview →" : "Step 3: Theme & Preview →"}
+                Step 3: Theme & Preview →
               </button>
             </div>
           </div>
@@ -896,17 +890,15 @@ export default function EditorCreateBook() {
                 <span style={{ fontSize: "0.8rem", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase" }}>
                   Chapters ({chapters.length})
                 </span>
-                {!isReadOnly && (
-                  <button
-                    type="button"
-                    onClick={handleAddChapter}
-                    className="btn btn-soft btn-sm"
-                    style={{ padding: "4px 8px", fontSize: "0.75rem", display: "flex", alignItems: "center", gap: 4 }}
-                    title="Add new chapter"
-                  >
-                    <PlusIcon size={13} /> Chapter
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={handleAddChapter}
+                  className="btn btn-soft btn-sm"
+                  style={{ padding: "4px 8px", fontSize: "0.75rem", display: "flex", alignItems: "center", gap: 4 }}
+                  title="Add new chapter"
+                >
+                  <PlusIcon size={13} /> Chapter
+                </button>
               </div>
 
               <div style={{ flex: 1, padding: "0 8px 16px" }}>
@@ -939,7 +931,7 @@ export default function EditorCreateBook() {
                         </div>
                       </div>
 
-                      {!isReadOnly && chapters.length > 1 && (
+                      {chapters.length > 1 && (
                         <button
                           type="button"
                           onClick={(e) => {
@@ -968,7 +960,6 @@ export default function EditorCreateBook() {
               <div style={{ marginBottom: 12 }}>
                 <input
                   type="text"
-                  disabled={isReadOnly}
                   value={currentChapter.title}
                   onChange={(e) => handleChapterTitleChange(e.target.value)}
                   placeholder="Chapter Title..."
@@ -1030,7 +1021,7 @@ export default function EditorCreateBook() {
                 ← Back to Step 2: Edit Chapters
               </button>
 
-              {isPublished ? (
+              {isPublished || isUnderReview ? (
                 <>
                   <button
                     type="button"
@@ -1045,30 +1036,30 @@ export default function EditorCreateBook() {
                     }}
                     onClick={handleSaveDraft}
                   >
-                    {saving ? "Saving..." : "Save Live Theme & Content"}
+                    {saving ? "Saving..." : "Save Theme & Content"}
                   </button>
-                  <Link to={`/read/${bookId}`} className="btn btn-sm">
-                    Open in Reader →
-                  </Link>
+                  {isPublished && (
+                    <Link to={`/read/${bookId}`} className="btn btn-sm">
+                      Open in Reader →
+                    </Link>
+                  )}
                 </>
               ) : (
-                !isReadOnly && (
-                  <button
-                    type="button"
-                    className="btn btn-sm"
-                    disabled={saving}
-                    style={{
-                      background: "#d1fae5",
-                      color: "#065f46",
-                      border: "1px solid #a7f3d0",
-                      boxShadow: "none",
-                      fontWeight: 700,
-                    }}
-                    onClick={handleGoToStep4Review}
-                  >
-                    {saving ? "Saving..." : "Save & Proceed to Step 4 →"}
-                  </button>
-                )
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={saving}
+                  style={{
+                    background: "#d1fae5",
+                    color: "#065f46",
+                    border: "1px solid #a7f3d0",
+                    boxShadow: "none",
+                    fontWeight: 700,
+                  }}
+                  onClick={handleGoToStep4Review}
+                >
+                  {saving ? "Saving..." : "Save & Proceed to Step 4 →"}
+                </button>
               )}
             </div>
           </div>
@@ -1094,14 +1085,13 @@ export default function EditorCreateBook() {
                       <button
                         key={opt.key}
                         type="button"
-                        disabled={isReadOnly}
                         onClick={() => handleSelectDefaultTheme(opt.key)}
                         style={{
                           padding: "7px 14px",
                           borderRadius: 999,
                           fontSize: "0.8rem",
                           fontWeight: 700,
-                          cursor: isReadOnly ? "not-allowed" : "pointer",
+                          cursor: "pointer",
                           border: isSelected ? "1px solid #0284c7" : "1px solid var(--border)",
                           background: isSelected ? "#0284c7" : "var(--soft-2)",
                           color: isSelected ? "#ffffff" : "var(--text)",
@@ -1133,16 +1123,16 @@ export default function EditorCreateBook() {
                           gap: 8,
                           fontSize: "0.84rem",
                           fontWeight: 600,
-                          cursor: isReadOnly || isDefault ? "default" : "pointer",
+                          cursor: isDefault ? "default" : "pointer",
                           color: "var(--text)",
                         }}
                       >
                         <input
                           type="checkbox"
                           checked={checked}
-                          disabled={isReadOnly || isDefault}
+                          disabled={isDefault}
                           onChange={() => handleToggleAllowedTheme(opt.key)}
-                          style={{ width: 16, height: 16, cursor: isReadOnly || isDefault ? "default" : "pointer" }}
+                          style={{ width: 16, height: 16, cursor: isDefault ? "default" : "pointer" }}
                         />
                         <span>
                           {opt.label}
@@ -1175,13 +1165,12 @@ export default function EditorCreateBook() {
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <input
                       type="color"
-                      disabled={isReadOnly}
                       value={readerSettings.customBg}
                       onChange={(e) => {
                         setReaderSettings((prev) => ({ ...prev, customBg: e.target.value }));
                         setPreviewTheme("custom");
                       }}
-                      style={{ width: 42, height: 34, padding: 2, cursor: isReadOnly ? "not-allowed" : "pointer" }}
+                      style={{ width: 42, height: 34, padding: 2, cursor: "pointer" }}
                     />
                     <span style={{ fontFamily: "monospace", fontSize: "0.8rem", color: "var(--muted)" }}>
                       {readerSettings.customBg}
@@ -1196,13 +1185,12 @@ export default function EditorCreateBook() {
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <input
                       type="color"
-                      disabled={isReadOnly}
                       value={readerSettings.customText}
                       onChange={(e) => {
                         setReaderSettings((prev) => ({ ...prev, customText: e.target.value }));
                         setPreviewTheme("custom");
                       }}
-                      style={{ width: 42, height: 34, padding: 2, cursor: isReadOnly ? "not-allowed" : "pointer" }}
+                      style={{ width: 42, height: 34, padding: 2, cursor: "pointer" }}
                     />
                     <span style={{ fontFamily: "monospace", fontSize: "0.8rem", color: "var(--muted)" }}>
                       {readerSettings.customText}
@@ -1415,8 +1403,8 @@ export default function EditorCreateBook() {
               : "Final Review & Submit to Admin"}
           </h2>
           <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginBottom: 22 }}>
-            {isReadOnly
-              ? "This manuscript is under admin review and currently locked from edits."
+            {isUnderReview
+              ? "This manuscript is under admin review. You can still update chapters and reader themes anytime from Step 2 and Step 3."
               : isPublished
               ? "Your book is live in the store! You can update its chapters and reader themes anytime from Step 2 and Step 3."
               : "Review your book summary below and submit it to the Store Administrator for publishing."}
@@ -1489,7 +1477,7 @@ export default function EditorCreateBook() {
 
           <ul style={{ fontSize: "0.86rem", color: "var(--muted)", margin: "0 0 24px", paddingLeft: 20, lineHeight: 1.75 }}>
             <li>Book create hone ke baad Book Title aur Author Name permanently fixed rehte hain.</li>
-            <li>Submit karne ke baad Admin ke review tak edits locked rahenge; Publish hone par aap kabhi bhi chapters aur themes update kar sakte hain.</li>
+            <li>Author kabhi bhi Step 2 se chapters aur Step 3 se reader themes update kar sakta hai.</li>
           </ul>
 
           <div
@@ -1511,7 +1499,7 @@ export default function EditorCreateBook() {
               ← Back to Step 3: Theme & Preview
             </button>
 
-            {isReadOnly || isPublished ? (
+            {isUnderReview || isPublished ? (
               <Link to="/editor/manuscripts" className="btn">
                 Go to My Manuscripts →
               </Link>
