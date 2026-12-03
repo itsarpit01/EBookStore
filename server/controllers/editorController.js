@@ -15,7 +15,7 @@ const sanitizeReaderSettings = (raw) => {
   }
   if (!settings || typeof settings !== "object") settings = {};
 
-    const validThemes = ["light", "dark", "custom"];
+  const validThemes = ["light", "dark", "custom"];
   const defaultTheme = validThemes.includes(settings.defaultTheme) ? settings.defaultTheme : "light";
 
   let allowedThemes = Array.isArray(settings.allowedThemes)
@@ -28,6 +28,7 @@ const sanitizeReaderSettings = (raw) => {
   if (allowedThemes.length === 0) {
     allowedThemes = [defaultTheme];
   }
+
   return {
     defaultTheme,
     allowedThemes: [...new Set(allowedThemes)],
@@ -113,7 +114,7 @@ export const getManuscriptById = async (req, res) => {
   }
 };
 
-// ── 4. Save/Update Manuscript Draft (Auto-save & Manual save) ──
+// ── 4. Save/Update Manuscript Draft or Live Published Book ──
 export const updateManuscript = async (req, res) => {
   try {
     const book = await Book.findById(req.params.id);
@@ -126,15 +127,15 @@ export const updateManuscript = async (req, res) => {
       return res.status(403).json({ message: "Access denied" });
     }
 
-    // Published book ko direct edit nahi kar sakte jab tak admin unpublish na kare
-    if (book.status === "published") {
-      return res.status(400).json({ message: "Published books cannot be edited directly." });
+    // Sirf jab book Admin Review ('submitted') me ho tab edit locked rahegi;
+    // Published books ka content, theme, pricing & cover author kabhi bhi update kar sakta hai
+    if (book.status === "submitted") {
+      return res.status(400).json({ message: "Manuscripts under admin review cannot be edited until reviewed." });
     }
 
-    const { title, author, category, price, creditPrice, chapters, readerSettings } = req.body;
+    const { category, price, creditPrice, chapters, readerSettings } = req.body;
 
-    if (title) book.title = title.trim();
-    if (author) book.author = author.trim();
+    // Book Title & Author Name create hone ke baad fixed rahenge (immutable)
     if (category) book.category = category.trim();
     if (price !== undefined) book.price = Number(price);
     if (creditPrice !== undefined) book.creditPrice = Number(creditPrice);
@@ -158,13 +159,16 @@ export const updateManuscript = async (req, res) => {
       book.coverImage = `/uploads/books/${req.file.filename}`;
     }
 
-    // Agar rejected thi aur user ne edit kiya toh wapas draft ho jayegi
+    // Agar rejected thi aur user ne edit kiya toh wapas draft ho jayegi; published live hi rahegi
     if (book.status === "rejected") {
       book.status = "draft";
     }
 
     await book.save();
-    res.json({ message: "Manuscript draft saved", book });
+    res.json({
+      message: book.status === "published" ? "Published book updates saved" : "Manuscript draft saved",
+      book,
+    });
   } catch (err) {
     res.status(500).json({ message: "Failed to save manuscript", error: err.message });
   }

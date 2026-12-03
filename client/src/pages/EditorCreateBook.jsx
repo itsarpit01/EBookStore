@@ -70,14 +70,14 @@ export default function EditorCreateBook() {
   const [coverImage, setCoverImage] = useState("");
   const [coverFile, setCoverFile] = useState(null);
 
-  // Author-Controlled Reader Theme Settings
+  // Author-Controlled Reader Theme Settings (Configured in Step 3 alongside content preview)
   const [readerSettings, setReaderSettings] = useState(DEFAULT_READER_SETTINGS);
 
   // Chapters & Active Editor State
   const [chapters, setChapters] = useState([createDefaultChapter()]);
   const [activeChapterIdx, setActiveChapterIdx] = useState(0);
 
-  // Full-Page Wizard Step State (1 = Book Details, 2 = Write, 3 = Finalize Preview, 4 = Send for Review)
+  // Full-Page Wizard Step State (1 = Book Details, 2 = Write, 3 = Finalize Preview & Theme, 4 = Send for Review)
   const [currentStep, setCurrentStep] = useState(id ? 2 : 1);
   const [detailsCompleted, setDetailsCompleted] = useState(Boolean(id));
 
@@ -173,7 +173,7 @@ export default function EditorCreateBook() {
     loadBook();
   }, [id, navigate, toast, user?.name]);
 
-  // Reader Theme Controls Handlers
+  // Reader Theme Controls Handlers (Step 3)
   const handleSelectDefaultTheme = (themeKey) => {
     setReaderSettings((prev) => {
       const nextAllowed = prev.allowedThemes.includes(themeKey)
@@ -196,9 +196,14 @@ export default function EditorCreateBook() {
         ? prev.allowedThemes.filter((t) => t !== themeKey)
         : [...prev.allowedThemes, themeKey]
       ).filter((t) => VALID_THEME_KEYS.includes(t));
+
+      const safeAllowed = nextAllowed.length > 0 ? nextAllowed : [prev.defaultTheme];
+      if (!safeAllowed.includes(previewTheme)) {
+        setPreviewTheme(prev.defaultTheme);
+      }
       return {
         ...prev,
-        allowedThemes: nextAllowed.length > 0 ? nextAllowed : [prev.defaultTheme],
+        allowedThemes: safeAllowed,
       };
     });
   };
@@ -271,7 +276,7 @@ export default function EditorCreateBook() {
     return chapters.reduce((sum, ch) => sum + (ch.pagesCount || 1), 0);
   }, [chapters]);
 
-  // Core helper: Persist draft + readerSettings + optional cover image cleanly
+  // Core helper: Persist draft/live updates + readerSettings + optional cover image cleanly
   const persistManuscript = async ({ redirectIfNew = true } = {}) => {
     const cleanTitle = title.trim() || "Untitled Manuscript";
     const cleanAuthor = author.trim() || user?.name || "Author";
@@ -298,8 +303,6 @@ export default function EditorCreateBook() {
       setCoverFile(null);
 
       await api.put(`/editor/books/${created._id}`, {
-        title: cleanTitle,
-        author: cleanAuthor,
         category,
         price,
         creditPrice,
@@ -314,8 +317,6 @@ export default function EditorCreateBook() {
     }
 
     await api.put(`/editor/books/${bookId}`, {
-      title: cleanTitle,
-      author: cleanAuthor,
       category,
       price,
       creditPrice,
@@ -338,7 +339,7 @@ export default function EditorCreateBook() {
     return bookId;
   };
 
-  // Step 1 Submit -> Validate details, create/update draft, then open Step 2 full page
+  // Step 1 Submit -> Validate details, create/update book, then open Step 2 full page
   const handleCompleteStep1Details = async (e) => {
     e?.preventDefault();
     if (!title.trim()) {
@@ -359,6 +360,8 @@ export default function EditorCreateBook() {
       toast.success(
         wasNew
           ? "Step 1 complete: Book created! Now write your chapters in Step 2."
+          : status === "published"
+          ? "Details updated! Edit chapters in Step 2."
           : "Step 1 complete: Book details saved."
       );
     } catch (err) {
@@ -368,7 +371,7 @@ export default function EditorCreateBook() {
     }
   };
 
-  // Step 2: Save Draft Manually
+  // Save Draft or Live Published Content + Theme
   const handleSaveDraft = async () => {
     if (!title.trim()) {
       setCurrentStep(1);
@@ -378,15 +381,15 @@ export default function EditorCreateBook() {
     setSaving(true);
     try {
       await persistManuscript({ redirectIfNew: true });
-      toast.success("Draft saved successfully");
+      toast.success(status === "published" ? "Published book updates saved!" : "Draft saved successfully");
     } catch (err) {
-      toast.error(getErrorMessage(err, "Failed to save draft"));
+      toast.error(getErrorMessage(err, "Failed to save updates"));
     } finally {
       setSaving(false);
     }
   };
 
-  // Step 3: Go to Finalize & Reader-Side Preview Page
+  // Step 3: Go to Finalize & Reader-Side Preview + Theme Configuration Page
   const handleGoToStep3Preview = async () => {
     if (!title.trim()) {
       setCurrentStep(1);
@@ -399,7 +402,7 @@ export default function EditorCreateBook() {
       try {
         await persistManuscript({ redirectIfNew: true });
       } catch (err) {
-        toast.error(getErrorMessage(err, "Could not auto-save draft before preview"));
+        toast.error(getErrorMessage(err, "Could not auto-save chapters before preview"));
         setSaving(false);
         return;
       } finally {
@@ -413,6 +416,23 @@ export default function EditorCreateBook() {
     setPreviewTheme(safeDefault);
     setPreviewPage(1);
     setCurrentStep(3);
+  };
+
+  // Step 4: Save Step 3 theme changes before moving to Review Summary
+  const handleGoToStep4Review = async () => {
+    if (!isReadOnly) {
+      setSaving(true);
+      try {
+        await persistManuscript({ redirectIfNew: true });
+      } catch (err) {
+        toast.error(getErrorMessage(err, "Could not save theme settings"));
+        setSaving(false);
+        return;
+      } finally {
+        setSaving(false);
+      }
+    }
+    setCurrentStep(4);
   };
 
   // Step 4: Confirm & Send For Review to Admin
@@ -449,7 +469,10 @@ export default function EditorCreateBook() {
     return <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>Loading Author Studio...</div>;
   }
 
-  const isReadOnly = status === "submitted" || status === "published";
+  const isReadOnly = status === "submitted"; // Sirf Under Review par edits locked rahenge
+  const isPublished = status === "published";
+  const isIdentityLocked = Boolean(bookId); // Create hone ke baad Title & Author fixed
+
   const activePreviewChapter = chapters[previewPage - 1] || chapters[0];
   const currentReaderTheme =
     previewThemes[previewTheme] || previewThemes[readerSettings.defaultTheme] || previewThemes.light;
@@ -487,7 +510,7 @@ export default function EditorCreateBook() {
             const isCompleted =
               (step.num === 1 && detailsCompleted && currentStep > 1) ||
               step.num < currentStep ||
-              (isReadOnly && step.num === 4);
+              ((isReadOnly || isPublished) && step.num === 4);
 
             const canJump =
               step.num === 1
@@ -502,6 +525,8 @@ export default function EditorCreateBook() {
                     if (!canJump) return;
                     if (step.num === 3) {
                       handleGoToStep3Preview();
+                    } else if (step.num === 4) {
+                      handleGoToStep4Review();
                     } else {
                       setCurrentStep(step.num);
                     }
@@ -596,7 +621,7 @@ export default function EditorCreateBook() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          STEP 1 FULL PAGE VIEW: Book Details, Pricing & Reader Theme
+          STEP 1 FULL PAGE VIEW: Book Details, Pricing & Cover
       ══════════════════════════════════════════════════════════════ */}
       {currentStep === 1 && (
         <form
@@ -607,9 +632,9 @@ export default function EditorCreateBook() {
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 22, flexWrap: "wrap", gap: 12 }}>
             <div>
               <span className="badge" style={{ marginBottom: 8 }}>Step 1 of 4</span>
-              <h2 style={{ margin: "4px 0 4px", fontSize: "1.4rem" }}>Book Details & Reader Theme</h2>
+              <h2 style={{ margin: "4px 0 4px", fontSize: "1.4rem" }}>Book Details & Pricing</h2>
               <p style={{ color: "var(--muted)", fontSize: "0.9rem" }}>
-                Configure book metadata, pricing, cover, and control which themes readers can use.
+                Set book title, author name (fixed once created), category, pricing, and cover image. Reader theme options are in Step 3 alongside preview.
               </p>
             </div>
             <Link to="/editor" className="btn btn-soft btn-sm">
@@ -628,28 +653,34 @@ export default function EditorCreateBook() {
             {/* Left Column: Metadata Inputs */}
             <div>
               <div className="field">
-                <label>Book Title *</label>
+                <label>Book Title * {isIdentityLocked ? "(Fixed)" : ""}</label>
                 <input
                   type="text"
-                  autoFocus
-                  disabled={isReadOnly}
+                  autoFocus={!isIdentityLocked}
+                  disabled={isIdentityLocked || isReadOnly}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
                   placeholder="e.g. Neural Horizons: The AI Era"
                   required
                 />
+                {isIdentityLocked && (
+                  <span className="hint">Book title cannot be changed once created.</span>
+                )}
               </div>
 
               <div className="field">
-                <label>Author / Pen Name *</label>
+                <label>Author / Pen Name * {isIdentityLocked ? "(Fixed)" : ""}</label>
                 <input
                   type="text"
-                  disabled={isReadOnly}
+                  disabled={isIdentityLocked || isReadOnly}
                   value={author}
                   onChange={(e) => setAuthor(e.target.value)}
                   placeholder="Your name or pseudonym..."
                   required
                 />
+                {isIdentityLocked && (
+                  <span className="hint">Author name cannot be changed once created.</span>
+                )}
               </div>
 
               <div className="field">
@@ -708,171 +739,6 @@ export default function EditorCreateBook() {
             </div>
           </div>
 
-          {/* ── Author-Controlled Reader Theme Settings ── */}
-          <div
-            style={{
-              marginTop: 24,
-              padding: "18px 20px",
-              borderRadius: 12,
-              background: "var(--soft-2)",
-              border: "1px solid var(--border)",
-            }}
-          >
-            <div style={{ marginBottom: 14 }}>
-              <h4 style={{ margin: "0 0 4px", fontSize: "0.98rem" }}>Reader Theme Controls</h4>
-              <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--muted)" }}>
-                Choose the default reading theme and decide which themes readers are allowed to switch to (disable Dark mode if your text colors or diagrams need a light background).
-              </p>
-            </div>
-
-            {/* Default Theme Selector */}
-            <div style={{ marginBottom: 16 }}>
-              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>
-                Default Reading Theme:
-              </label>
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                {THEME_OPTIONS.map((opt) => {
-                  const isSelected = readerSettings.defaultTheme === opt.key;
-                  return (
-                    <button
-                      key={opt.key}
-                      type="button"
-                      disabled={isReadOnly}
-                      onClick={() => handleSelectDefaultTheme(opt.key)}
-                      style={{
-                        padding: "7px 14px",
-                        borderRadius: 999,
-                        fontSize: "0.8rem",
-                        fontWeight: 700,
-                        cursor: isReadOnly ? "not-allowed" : "pointer",
-                        border: isSelected ? "1px solid #0284c7" : "1px solid var(--border)",
-                        background: isSelected ? "#0284c7" : "var(--surface)",
-                        color: isSelected ? "#ffffff" : "var(--text)",
-                        transition: "all 0.15s ease",
-                      }}
-                    >
-                      {opt.label}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Allowed Themes Checkboxes */}
-            <div>
-              <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>
-                Themes Allowed for Readers:
-              </label>
-              <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-                {THEME_OPTIONS.map((opt) => {
-                  const checked = readerSettings.allowedThemes.includes(opt.key);
-                  const isDefault = readerSettings.defaultTheme === opt.key;
-                  return (
-                    <label
-                      key={opt.key}
-                      style={{
-                        display: "inline-flex",
-                        alignItems: "center",
-                        gap: 8,
-                        fontSize: "0.84rem",
-                        fontWeight: 600,
-                        cursor: isReadOnly || isDefault ? "default" : "pointer",
-                        color: "var(--text)",
-                      }}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={checked}
-                        disabled={isReadOnly || isDefault}
-                        onChange={() => handleToggleAllowedTheme(opt.key)}
-                        style={{ width: 16, height: 16, cursor: isReadOnly || isDefault ? "default" : "pointer" }}
-                      />
-                      <span>
-                        {opt.label}
-                        {isDefault ? " (Default)" : ""}
-                      </span>
-                    </label>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Custom Color Pickers + Mini Live Preview */}
-            {showCustomColorPickers && (
-              <div
-                style={{
-                  marginTop: 16,
-                  paddingTop: 14,
-                  borderTop: "1px dashed var(--border)",
-                  display: "grid",
-                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                  gap: 16,
-                  alignItems: "center",
-                }}
-              >
-                <div style={{ display: "flex", gap: 16, flexWrap: "wrap" }}>
-                  <div>
-                    <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
-                      Custom Background
-                    </label>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <input
-                        type="color"
-                        disabled={isReadOnly}
-                        value={readerSettings.customBg}
-                        onChange={(e) =>
-                          setReaderSettings((prev) => ({ ...prev, customBg: e.target.value }))
-                        }
-                        style={{ width: 42, height: 36, padding: 2, cursor: "pointer" }}
-                      />
-                      <span style={{ fontFamily: "monospace", fontSize: "0.8rem", color: "var(--muted)" }}>
-                        {readerSettings.customBg}
-                      </span>
-                    </div>
-                  </div>
-
-                  <div>
-                    <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
-                      Custom Text Color
-                    </label>
-                    <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                      <input
-                        type="color"
-                        disabled={isReadOnly}
-                        value={readerSettings.customText}
-                        onChange={(e) =>
-                          setReaderSettings((prev) => ({ ...prev, customText: e.target.value }))
-                        }
-                        style={{ width: 42, height: 36, padding: 2, cursor: "pointer" }}
-                      />
-                      <span style={{ fontFamily: "monospace", fontSize: "0.8rem", color: "var(--muted)" }}>
-                        {readerSettings.customText}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Live Mini Sample */}
-                <div
-                  style={{
-                    padding: "12px 16px",
-                    borderRadius: 10,
-                    background: readerSettings.customBg,
-                    color: readerSettings.customText,
-                    border: "1px solid var(--border)",
-                    fontFamily: "Georgia, serif",
-                    fontSize: "0.9rem",
-                  }}
-                >
-                  <strong>Custom Theme Preview</strong>
-                  <div style={{ opacity: 0.85, marginTop: 2, fontSize: "0.82rem" }}>
-                    Sample chapter paragraph in your custom reader palette.
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-
           <div
             style={{
               display: "flex",
@@ -897,6 +763,8 @@ export default function EditorCreateBook() {
               <button type="submit" className="btn" disabled={saving}>
                 {saving
                   ? "Saving..."
+                  : isPublished
+                  ? "Save Details & Go to Step 2 →"
                   : detailsCompleted
                   ? "Save & Go to Step 2: Write Chapters →"
                   : "Create Book & Go to Step 2: Write Chapters →"}
@@ -948,7 +816,7 @@ export default function EditorCreateBook() {
                   {title || "Untitled Manuscript"}
                 </div>
                 <div style={{ fontSize: "0.75rem", color: "var(--muted)" }}>
-                  Step 2 of 4 — Writing & Formatting Chapters
+                  Step 2 of 4 — Writing & Updating Chapters
                 </div>
               </div>
             </div>
@@ -961,7 +829,7 @@ export default function EditorCreateBook() {
                   disabled={saving}
                   onClick={handleSaveDraft}
                 >
-                  {saving ? "Saving..." : "Save Draft"}
+                  {saving ? "Saving..." : isPublished ? "Save Live Updates" : "Save Draft"}
                 </button>
               )}
 
@@ -978,7 +846,7 @@ export default function EditorCreateBook() {
                 }}
                 onClick={handleGoToStep3Preview}
               >
-                {isReadOnly ? "Go to Step 3: Reader Preview →" : "Step 3: Finalize & Preview →"}
+                {isReadOnly ? "Go to Step 3: Reader Preview →" : "Step 3: Theme & Preview →"}
               </button>
             </div>
           </div>
@@ -1129,10 +997,11 @@ export default function EditorCreateBook() {
       )}
 
       {/* ══════════════════════════════════════════════════════════════
-          STEP 3 FULL PAGE VIEW: Finalize & Exact Reader-Side Preview
+          STEP 3 FULL PAGE VIEW: Reader Theme Customization & Live Preview
       ══════════════════════════════════════════════════════════════ */}
       {currentStep === 3 && (
-        <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          {/* Step 3 Action Header */}
           <div
             className="card"
             style={{
@@ -1146,9 +1015,9 @@ export default function EditorCreateBook() {
           >
             <div>
               <span className="badge" style={{ marginBottom: 4 }}>Step 3 of 4</span>
-              <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Finalize & Reader-Side Preview</h3>
+              <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Reader Theme Setup & Live Preview</h3>
               <span style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
-                Preview reflects only the themes you allowed in Step 1.
+                Customize themes according to your chapter content and preview how readers will see it.
               </span>
             </div>
 
@@ -1161,23 +1030,191 @@ export default function EditorCreateBook() {
                 ← Back to Step 2: Edit Chapters
               </button>
 
-              {!isReadOnly && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{
-                    background: "#d1fae5",
-                    color: "#065f46",
-                    border: "1px solid #a7f3d0",
-                    boxShadow: "none",
-                    fontWeight: 700,
-                  }}
-                  onClick={() => setCurrentStep(4)}
-                >
-                  Proceed to Step 4: Send for Review →
-                </button>
+              {isPublished ? (
+                <>
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={saving}
+                    style={{
+                      background: "#d1fae5",
+                      color: "#065f46",
+                      border: "1px solid #a7f3d0",
+                      boxShadow: "none",
+                      fontWeight: 700,
+                    }}
+                    onClick={handleSaveDraft}
+                  >
+                    {saving ? "Saving..." : "Save Live Theme & Content"}
+                  </button>
+                  <Link to={`/read/${bookId}`} className="btn btn-sm">
+                    Open in Reader →
+                  </Link>
+                </>
+              ) : (
+                !isReadOnly && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={saving}
+                    style={{
+                      background: "#d1fae5",
+                      color: "#065f46",
+                      border: "1px solid #a7f3d0",
+                      boxShadow: "none",
+                      fontWeight: 700,
+                    }}
+                    onClick={handleGoToStep4Review}
+                  >
+                    {saving ? "Saving..." : "Save & Proceed to Step 4 →"}
+                  </button>
+                )
               )}
             </div>
+          </div>
+
+          {/* ── Author Reader Theme Controls (Right Above Live Content Preview) ── */}
+          <div
+            className="card"
+            style={{
+              padding: "18px 22px",
+              background: "var(--surface)",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+              {/* Default Reading Theme */}
+              <div>
+                <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>
+                  Default Reading Theme:
+                </label>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {THEME_OPTIONS.map((opt) => {
+                    const isSelected = readerSettings.defaultTheme === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        disabled={isReadOnly}
+                        onClick={() => handleSelectDefaultTheme(opt.key)}
+                        style={{
+                          padding: "7px 14px",
+                          borderRadius: 999,
+                          fontSize: "0.8rem",
+                          fontWeight: 700,
+                          cursor: isReadOnly ? "not-allowed" : "pointer",
+                          border: isSelected ? "1px solid #0284c7" : "1px solid var(--border)",
+                          background: isSelected ? "#0284c7" : "var(--soft-2)",
+                          color: isSelected ? "#ffffff" : "var(--text)",
+                          transition: "all 0.15s ease",
+                        }}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Allowed Themes Checkboxes */}
+              <div>
+                <label style={{ display: "block", fontSize: "0.82rem", fontWeight: 700, marginBottom: 8 }}>
+                  Allow Readers to Switch To:
+                </label>
+                <div style={{ display: "flex", gap: 16, flexWrap: "wrap", paddingTop: 4 }}>
+                  {THEME_OPTIONS.map((opt) => {
+                    const checked = readerSettings.allowedThemes.includes(opt.key);
+                    const isDefault = readerSettings.defaultTheme === opt.key;
+                    return (
+                      <label
+                        key={opt.key}
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 8,
+                          fontSize: "0.84rem",
+                          fontWeight: 600,
+                          cursor: isReadOnly || isDefault ? "default" : "pointer",
+                          color: "var(--text)",
+                        }}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          disabled={isReadOnly || isDefault}
+                          onChange={() => handleToggleAllowedTheme(opt.key)}
+                          style={{ width: 16, height: 16, cursor: isReadOnly || isDefault ? "default" : "pointer" }}
+                        />
+                        <span>
+                          {opt.label}
+                          {isDefault ? " (Default)" : ""}
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+
+            {/* Custom Color Pickers (Updates Live Preview Canvas Directly Below) */}
+            {showCustomColorPickers && (
+              <div
+                style={{
+                  marginTop: 16,
+                  paddingTop: 14,
+                  borderTop: "1px dashed var(--border)",
+                  display: "flex",
+                  gap: 24,
+                  flexWrap: "wrap",
+                  alignItems: "center",
+                }}
+              >
+                <div>
+                  <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
+                    Custom Background
+                  </label>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <input
+                      type="color"
+                      disabled={isReadOnly}
+                      value={readerSettings.customBg}
+                      onChange={(e) => {
+                        setReaderSettings((prev) => ({ ...prev, customBg: e.target.value }));
+                        setPreviewTheme("custom");
+                      }}
+                      style={{ width: 42, height: 34, padding: 2, cursor: isReadOnly ? "not-allowed" : "pointer" }}
+                    />
+                    <span style={{ fontFamily: "monospace", fontSize: "0.8rem", color: "var(--muted)" }}>
+                      {readerSettings.customBg}
+                    </span>
+                  </div>
+                </div>
+
+                <div>
+                  <label style={{ display: "block", fontSize: "0.78rem", fontWeight: 700, marginBottom: 6 }}>
+                    Custom Text Color
+                  </label>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <input
+                      type="color"
+                      disabled={isReadOnly}
+                      value={readerSettings.customText}
+                      onChange={(e) => {
+                        setReaderSettings((prev) => ({ ...prev, customText: e.target.value }));
+                        setPreviewTheme("custom");
+                      }}
+                      style={{ width: 42, height: 34, padding: 2, cursor: isReadOnly ? "not-allowed" : "pointer" }}
+                    />
+                    <span style={{ fontFamily: "monospace", fontSize: "0.8rem", color: "var(--muted)" }}>
+                      {readerSettings.customText}
+                    </span>
+                  </div>
+                </div>
+
+                <div style={{ fontSize: "0.8rem", color: "var(--muted)" }}>
+                  Tip: Color pick karte hi neeche live chapter preview update ho jayega.
+                </div>
+              </div>
+            )}
           </div>
 
           {/* Full-Page Reader Canvas */}
@@ -1379,7 +1416,9 @@ export default function EditorCreateBook() {
           </h2>
           <p style={{ color: "var(--muted)", fontSize: "0.9rem", marginBottom: 22 }}>
             {isReadOnly
-              ? "This manuscript has completed submission and is locked from edits."
+              ? "This manuscript is under admin review and currently locked from edits."
+              : isPublished
+              ? "Your book is live in the store! You can update its chapters and reader themes anytime from Step 2 and Step 3."
               : "Review your book summary below and submit it to the Store Administrator for publishing."}
           </p>
 
@@ -1449,9 +1488,8 @@ export default function EditorCreateBook() {
           </div>
 
           <ul style={{ fontSize: "0.86rem", color: "var(--muted)", margin: "0 0 24px", paddingLeft: 20, lineHeight: 1.75 }}>
-            <li>Submit karne ke baad Admin ke review tak chapters edit-locked rahenge.</li>
-            <li>Admin ke "Read & Review" aur "Approve" karne par book Live Store me publish hogi.</li>
-            <li>Agar revisions chahiye hongi toh book "Changes Needed" status ke sath wapas aayegi.</li>
+            <li>Book create hone ke baad Book Title aur Author Name permanently fixed rehte hain.</li>
+            <li>Submit karne ke baad Admin ke review tak edits locked rahenge; Publish hone par aap kabhi bhi chapters aur themes update kar sakte hain.</li>
           </ul>
 
           <div
@@ -1470,10 +1508,10 @@ export default function EditorCreateBook() {
               className="btn btn-soft"
               onClick={() => setCurrentStep(3)}
             >
-              ← Back to Step 3: Reader Preview
+              ← Back to Step 3: Theme & Preview
             </button>
 
-            {isReadOnly ? (
+            {isReadOnly || isPublished ? (
               <Link to="/editor/manuscripts" className="btn">
                 Go to My Manuscripts →
               </Link>

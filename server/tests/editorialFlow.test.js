@@ -130,3 +130,43 @@ test("Analytics book filter isolates logs for a single published book or combine
   assert.equal(b2Logs[0].reader, "u2");
   assert.equal(b2Logs[0].pagesRead, 5);
 });
+// ── Test 7: Immutable Title/Author & Editable Published Content/Themes ──
+test("Manuscript update keeps title/author fixed while allowing content and theme updates on published books", () => {
+  const applyManuscriptUpdate = (book, payload) => {
+    if (book.status === "submitted") {
+      throw new Error("Manuscripts under admin review cannot be edited");
+    }
+    return {
+      ...book,
+      // title & author remain unchanged once created
+      chapters: payload.chapters ?? book.chapters,
+      readerSettings: payload.readerSettings ?? book.readerSettings,
+      status: book.status === "rejected" ? "draft" : book.status,
+    };
+  };
+
+  const publishedBook = {
+    _id: "b1",
+    title: "Original Book Name",
+    author: "Original Author",
+    status: "published",
+    chapters: [{ title: "Ch 1", content: "<p>v1</p>" }],
+    readerSettings: { defaultTheme: "light", allowedThemes: ["light"] },
+  };
+
+  const updated = applyManuscriptUpdate(publishedBook, {
+    title: "Hacked Title",
+    author: "Hacked Author",
+    chapters: [{ title: "Ch 1", content: "<p>v2</p>" }],
+    readerSettings: { defaultTheme: "dark", allowedThemes: ["dark", "light"] },
+  });
+
+  assert.equal(updated.title, "Original Book Name");
+  assert.equal(updated.author, "Original Author");
+  assert.equal(updated.status, "published");
+  assert.equal(updated.chapters[0].content, "<p>v2</p>");
+  assert.equal(updated.readerSettings.defaultTheme, "dark");
+
+  const submittedBook = { ...publishedBook, status: "submitted" };
+  assert.throws(() => applyManuscriptUpdate(submittedBook, { chapters: [] }));
+});

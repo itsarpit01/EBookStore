@@ -126,7 +126,7 @@ export default function EditorManuscripts() {
           {filteredBooks.map((b) => {
             const st = getStatusStyle(b.status);
             const totalPages = (b.chapters || []).reduce((sum, ch) => sum + (ch.pagesCount || 1), 0);
-            const isLocked = b.status === "submitted" || b.status === "published";
+            const isLocked = b.status === "submitted" ;
 
             return (
               <div
@@ -266,8 +266,8 @@ export default function EditorManuscripts() {
                   <button
                     type="button"
                     onClick={() => navigate(`/editor/books/${b._id}`)}
-                    title={isLocked ? "View Studio" : "Continue Writing"}
-                    aria-label={isLocked ? "View Studio" : "Continue Writing"}
+                   title={isLocked ? "View Studio" : b.status === "published" ? "Edit Content & Theme" : "Continue Writing"}
+aria-label={isLocked ? "View Studio" : b.status === "published" ? "Edit Content & Theme" : "Continue Writing"}
                     style={{
                       width: 38,
                       height: 38,

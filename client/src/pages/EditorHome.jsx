@@ -246,7 +246,7 @@ export default function EditorHome() {
                       onClick={() => navigate(`/editor/books/${b._id}`)}
                       style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
                     >
-                      <EditIcon size={14} /> {b.status === "published" || b.status === "submitted" ? "View Manuscript" : "Continue Writing"}
+                    <EditIcon size={14} /> {b.status === "submitted" ? "View Manuscript" : b.status === "published" ? "Edit Content & Theme" : "Continue Writing"}
                     </button>
                   </td>
                 </tr>
