@@ -82,7 +82,7 @@ export const createManuscript = async (req, res) => {
         {
           chapterNumber: 1,
           title: "Chapter 1: The Beginning",
-          content: "<p>Start writing your book here...</p>",
+          content: "",
           pagesCount: 1,
         },
       ],

@@ -96,9 +96,12 @@ export default function QuillEditor({ value, onChange, placeholder = "Start writ
     };
   }, []);
 
-  // Update editor if chapter changes externally
+    // Update editor if chapter changes externally
   useEffect(() => {
-    if (quillRef.current && value !== quillRef.current.root.innerHTML) {
+    if (!quillRef.current) return;
+    const currentHtml =
+      quillRef.current.root.innerHTML === "<p><br></p>" ? "" : quillRef.current.root.innerHTML;
+    if ((value || "") !== currentHtml) {
       isUpdatingRef.current = true;
       quillRef.current.root.innerHTML = value || "";
       isUpdatingRef.current = false;

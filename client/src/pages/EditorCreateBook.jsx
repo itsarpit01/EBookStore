@@ -41,10 +41,16 @@ const DEFAULT_READER_SETTINGS = {
   customText: "#1e293b",
 };
 
+const DEFAULT_PLACEHOLDER_HTML = new Set([
+  "<p>Start writing your thoughts, plot, or story here...</p>",
+  "<p>Start writing your book here...</p>",
+  "<p>Write new chapter content...</p>",
+]);
+
 const createDefaultChapter = () => ({
   chapterNumber: 1,
   title: "Chapter 1: The Beginning",
-  content: "<p>Start writing your thoughts, plot, or story here...</p>",
+  content: "",
   pagesCount: 1,
 });
 
@@ -159,7 +165,12 @@ export default function EditorCreateBook() {
         setPreviewPage(1);
         setCurrentStep(2);
         if (b.chapters && b.chapters.length > 0) {
-          setChapters(b.chapters);
+          setChapters(
+            b.chapters.map((ch) => ({
+              ...ch,
+              content: DEFAULT_PLACEHOLDER_HTML.has((ch.content || "").trim()) ? "" : ch.content,
+            }))
+          );
         } else {
           setChapters([createDefaultChapter()]);
         }
@@ -243,7 +254,7 @@ export default function EditorCreateBook() {
     const newChapter = {
       chapterNumber: nextNum,
       title: `Chapter ${nextNum}: New Chapter`,
-      content: "<p>Write new chapter content...</p>",
+      content: "",
       pagesCount: 1,
     };
     setChapters((prev) => [...prev, newChapter]);
@@ -980,7 +991,7 @@ export default function EditorCreateBook() {
                 key={`${bookId || "new"}-${activeChapterIdx}`}
                 value={currentChapter.content}
                 onChange={handleContentChange}
-                placeholder={`Write content for ${currentChapter.title}...`}
+                placeholder="Start writing your thoughts, plot, or story here..."
               />
             </main>
           </div>
