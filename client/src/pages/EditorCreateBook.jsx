@@ -19,9 +19,10 @@ const PRESET_CATEGORIES = [
   "Mystery & Thriller",
 ];
 
+const VALID_THEME_KEYS = ["light", "dark", "custom"];
+
 const THEME_OPTIONS = [
   { key: "light", label: "Light" },
-  { key: "sepia", label: "Warm Sepia" },
   { key: "dark", label: "Dark" },
   { key: "custom", label: "Custom" },
 ];
@@ -35,7 +36,7 @@ const WORKFLOW_STEPS = [
 
 const DEFAULT_READER_SETTINGS = {
   defaultTheme: "light",
-  allowedThemes: ["light", "sepia"],
+  allowedThemes: ["light"],
   customBg: "#ffffff",
   customText: "#1e293b",
 };
@@ -134,15 +135,21 @@ export default function EditorCreateBook() {
         setCoverFile(null);
 
         const loadedSettings = b.readerSettings
-          ? {
-              defaultTheme: b.readerSettings.defaultTheme || "light",
-              allowedThemes:
-                Array.isArray(b.readerSettings.allowedThemes) && b.readerSettings.allowedThemes.length > 0
-                  ? b.readerSettings.allowedThemes
-                  : [b.readerSettings.defaultTheme || "light"],
-              customBg: b.readerSettings.customBg || "#ffffff",
-              customText: b.readerSettings.customText || "#1e293b",
-            }
+          ? (() => {
+              const def = VALID_THEME_KEYS.includes(b.readerSettings.defaultTheme)
+                ? b.readerSettings.defaultTheme
+                : "light";
+              const allowed = Array.isArray(b.readerSettings.allowedThemes)
+                ? b.readerSettings.allowedThemes.filter((t) => VALID_THEME_KEYS.includes(t))
+                : [def];
+              if (!allowed.includes(def)) allowed.unshift(def);
+              return {
+                defaultTheme: def,
+                allowedThemes: [...new Set(allowed)],
+                customBg: b.readerSettings.customBg || "#ffffff",
+                customText: b.readerSettings.customText || "#1e293b",
+              };
+            })()
           : DEFAULT_READER_SETTINGS;
 
         setReaderSettings(loadedSettings);
@@ -175,7 +182,7 @@ export default function EditorCreateBook() {
       return {
         ...prev,
         defaultTheme: themeKey,
-        allowedThemes: nextAllowed,
+        allowedThemes: nextAllowed.filter((t) => VALID_THEME_KEYS.includes(t)),
       };
     });
     setPreviewTheme(themeKey);
@@ -185,9 +192,10 @@ export default function EditorCreateBook() {
     setReaderSettings((prev) => {
       if (prev.defaultTheme === themeKey) return prev; // Default theme stays enabled
       const exists = prev.allowedThemes.includes(themeKey);
-      const nextAllowed = exists
+      const nextAllowed = (exists
         ? prev.allowedThemes.filter((t) => t !== themeKey)
-        : [...prev.allowedThemes, themeKey];
+        : [...prev.allowedThemes, themeKey]
+      ).filter((t) => VALID_THEME_KEYS.includes(t));
       return {
         ...prev,
         allowedThemes: nextAllowed.length > 0 ? nextAllowed : [prev.defaultTheme],
@@ -399,7 +407,10 @@ export default function EditorCreateBook() {
       }
     }
 
-    setPreviewTheme(readerSettings.defaultTheme || "light");
+    const safeDefault = VALID_THEME_KEYS.includes(readerSettings.defaultTheme)
+      ? readerSettings.defaultTheme
+      : "light";
+    setPreviewTheme(safeDefault);
     setPreviewPage(1);
     setCurrentStep(3);
   };
@@ -422,7 +433,6 @@ export default function EditorCreateBook() {
   const previewThemes = useMemo(
     () => ({
       light: { label: "Light", bg: "#ffffff", text: "#1e293b", paper: "#f8fafc", border: "#e2e8f0" },
-      sepia: { label: "Warm Sepia", bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1", border: "#e5cfa0" },
       dark: { label: "Dark", bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b", border: "#334155" },
       custom: {
         label: "Author Custom",
@@ -441,7 +451,8 @@ export default function EditorCreateBook() {
 
   const isReadOnly = status === "submitted" || status === "published";
   const activePreviewChapter = chapters[previewPage - 1] || chapters[0];
-  const currentReaderTheme = previewThemes[previewTheme] || previewThemes[readerSettings.defaultTheme] || previewThemes.light;
+  const currentReaderTheme =
+    previewThemes[previewTheme] || previewThemes[readerSettings.defaultTheme] || previewThemes.light;
   const relativePreviewRem = ((previewFontScale / 100) * 1.15).toFixed(3);
   const coverPreviewUrl = coverFile
     ? URL.createObjectURL(coverFile)

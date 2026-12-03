@@ -34,15 +34,16 @@ const bookSchema = new mongoose.Schema(
     publishedAt: { type: Date, default: null },
 
     // ── Author-Controlled Reader Theme Settings ──
+      // ── Author-Controlled Reader Theme Settings ──
     readerSettings: {
       defaultTheme: {
         type: String,
-        enum: ["light", "sepia", "dark", "custom"],
+        enum: ["light", "dark", "custom"],
         default: "light",
       },
       allowedThemes: {
         type: [String],
-        default: ["light", "sepia"], // Dark mode sirf jab author allow kare
+        default: ["light"], // Dark ya Custom sirf tabhi jab author allow kare
       },
       customBg: { type: String, default: "#ffffff", trim: true },
       customText: { type: String, default: "#1e293b", trim: true },

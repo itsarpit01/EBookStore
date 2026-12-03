@@ -5,6 +5,8 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
 
+const VALID_THEMES = ["light", "dark", "custom"];
+
 export default function BookReader() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -24,14 +26,16 @@ export default function BookReader() {
         const res = await api.get(`/books/${id}`);
         setBook(res.data);
 
-        // Apply Author-defined Default Reading Theme
+        // Apply Author-defined Default Reading Theme (No sepia; only Light / Dark / Custom)
         const rs = res.data?.readerSettings;
         if (rs) {
-          const allowed = rs.allowedThemes?.length ? rs.allowedThemes : [rs.defaultTheme || "light"];
-          const def = rs.defaultTheme && allowed.includes(rs.defaultTheme) ? rs.defaultTheme : allowed[0];
+          const allowed = (rs.allowedThemes || []).filter((k) => VALID_THEMES.includes(k));
+          const def = VALID_THEMES.includes(rs.defaultTheme)
+            ? rs.defaultTheme
+            : allowed[0] || "light";
           setReaderTheme(def);
         } else {
-          setReaderTheme("sepia");
+          setReaderTheme("light");
         }
 
         // Sirf actual Readers (purchaser) ke kholne par hi author analytics graph log hoga
@@ -56,7 +60,6 @@ export default function BookReader() {
     const customText = book?.readerSettings?.customText || "#1e293b";
     return {
       light: { label: "Light", bg: "#ffffff", text: "#1e293b", paper: "#f8fafc", border: "#e2e8f0" },
-      sepia: { label: "Warm Sepia", bg: "#fbf0d9", text: "#433422", paper: "#f4e4c1", border: "#e5cfa0" },
       dark: { label: "Dark", bg: "#0f172a", text: "#e2e8f0", paper: "#1e293b", border: "#334155" },
       custom: {
         label: "Author Custom",
@@ -70,10 +73,9 @@ export default function BookReader() {
 
   const allowedThemeKeys = useMemo(() => {
     const rs = book?.readerSettings;
-    if (!rs) return ["light", "sepia", "dark"];
-    const valid = ["light", "sepia", "dark", "custom"];
-    const list = (rs.allowedThemes || []).filter((k) => valid.includes(k));
-    if (rs.defaultTheme && valid.includes(rs.defaultTheme) && !list.includes(rs.defaultTheme)) {
+    if (!rs) return ["light"];
+    const list = (rs.allowedThemes || []).filter((k) => VALID_THEMES.includes(k));
+    if (rs.defaultTheme && VALID_THEMES.includes(rs.defaultTheme) && !list.includes(rs.defaultTheme)) {
       list.unshift(rs.defaultTheme);
     }
     return list.length > 0 ? [...new Set(list)] : ["light"];
@@ -177,7 +179,7 @@ export default function BookReader() {
             A+
           </button>
 
-          {/* Only show Theme Selector if Author allowed more than 1 theme */}
+          {/* Dropdown sirf tab dikhega jab Author ne 1 se zyada theme allow kiye honge */}
           {allowedThemeKeys.length > 1 ? (
             <select
               value={readerTheme}

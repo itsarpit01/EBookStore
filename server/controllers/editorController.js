@@ -15,12 +15,12 @@ const sanitizeReaderSettings = (raw) => {
   }
   if (!settings || typeof settings !== "object") settings = {};
 
-  const validThemes = ["light", "sepia", "dark", "custom"];
+    const validThemes = ["light", "dark", "custom"];
   const defaultTheme = validThemes.includes(settings.defaultTheme) ? settings.defaultTheme : "light";
 
   let allowedThemes = Array.isArray(settings.allowedThemes)
     ? settings.allowedThemes.filter((t) => validThemes.includes(t))
-    : ["light", "sepia"];
+    : ["light"];
 
   if (!allowedThemes.includes(defaultTheme)) {
     allowedThemes = [defaultTheme, ...allowedThemes];
@@ -28,7 +28,6 @@ const sanitizeReaderSettings = (raw) => {
   if (allowedThemes.length === 0) {
     allowedThemes = [defaultTheme];
   }
-
   return {
     defaultTheme,
     allowedThemes: [...new Set(allowedThemes)],

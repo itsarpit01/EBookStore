@@ -65,13 +65,13 @@ test("Reader relative font scale clamps between 80% and 150% and converts to rem
 });
 
 // ── Test 5: Author-Controlled Reader Theme Sanitization ──
-test("Author readerSettings restricts disallowed themes and preserves custom theme", () => {
+test("Author readerSettings restricts dark/sepia unless allowed and preserves custom theme", () => {
   const sanitizeReaderSettings = (settings) => {
-    const validThemes = ["light", "sepia", "dark", "custom"];
+    const validThemes = ["light", "dark", "custom"];
     const defaultTheme = validThemes.includes(settings?.defaultTheme) ? settings.defaultTheme : "light";
     let allowedThemes = Array.isArray(settings?.allowedThemes)
       ? settings.allowedThemes.filter((t) => validThemes.includes(t))
-      : ["light", "sepia"];
+      : ["light"];
 
     if (!allowedThemes.includes(defaultTheme)) allowedThemes = [defaultTheme, ...allowedThemes];
     return {
@@ -82,19 +82,28 @@ test("Author readerSettings restricts disallowed themes and preserves custom the
     };
   };
 
-  // Author allows only Light & Custom (blocks Dark mode)
-  const res = sanitizeReaderSettings({
+  // Legacy sepia fallback + dark blocked by default
+  const fallbackRes = sanitizeReaderSettings({
+    defaultTheme: "sepia",
+    allowedThemes: ["light", "sepia"],
+  });
+  assert.equal(fallbackRes.defaultTheme, "light");
+  assert.deepEqual(fallbackRes.allowedThemes, ["light"]);
+  assert.equal(fallbackRes.allowedThemes.includes("dark"), false);
+
+  // Author allows Custom + Light (still blocks Dark mode)
+  const customRes = sanitizeReaderSettings({
     defaultTheme: "custom",
     allowedThemes: ["light"],
     customBg: "#f0fdf4",
     customText: "#14532d",
   });
-
-  assert.equal(res.defaultTheme, "custom");
-  assert.deepEqual(res.allowedThemes, ["custom", "light"]);
-  assert.equal(res.allowedThemes.includes("dark"), false);
-  assert.equal(res.customBg, "#f0fdf4");
+  assert.equal(customRes.defaultTheme, "custom");
+  assert.deepEqual(customRes.allowedThemes, ["custom", "light"]);
+  assert.equal(customRes.allowedThemes.includes("dark"), false);
+  assert.equal(customRes.customBg, "#f0fdf4");
 });
+
 // ── Test 6: Book-Wise Analytics Filtering Logic ──
 test("Analytics book filter isolates logs for a single published book or combines all published books", () => {
   const myBooks = [
