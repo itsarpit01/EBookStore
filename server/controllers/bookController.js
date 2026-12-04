@@ -37,13 +37,10 @@ export const getBooks = async (req, res) => {
 
   const { search, category, author, available, sort, page, limit } = parsed.data;
 
-  // Sirf published books hi Inventory Catalog aur Store me show hongi
-  // Draft, submitted aur rejected manuscripts admin ke publish karne tak hidden rahengi
   const andConditions = [
     { $or: [{ status: "published" }, { status: { $exists: false } }] },
   ];
 
-  // 1. Search Query (Title, Author, ISBN)
   if (search) {
     const regex = new RegExp(escapeRegex(search), "i");
     const searchOr = [{ title: regex }, { author: regex }];
@@ -55,11 +52,9 @@ export const getBooks = async (req, res) => {
     andConditions.push({ $or: searchOr });
   }
 
-  // 2. Category & Author Filters
   if (category) andConditions.push({ category: new RegExp(`^${escapeRegex(category)}$`, "i") });
   if (author) andConditions.push({ author: new RegExp(escapeRegex(author), "i") });
 
-  // 3. Available / Not Available / All Filter
   if (available === true) {
     andConditions.push({
       availableCopies: { $gt: 0 },
@@ -261,10 +256,10 @@ export const discontinueBook = async (req, res) => {
   }
 };
 
-// POST /api/books/:id/digital-access (purchaser: direct instant unlock + strict duplicate check)
+// POST /api/books/:id/digital-access (purchaser: rent, buy, or extend active rental)
 export const purchaseOrRentDigitalBook = async (req, res) => {
   try {
-    const { plan, paymentMode = "credits" } = req.body;
+    const { plan, paymentMode = "credits", extend = false } = req.body;
     const bookId = req.params.id;
     const userId = req.user.id || req.user._id;
 
@@ -286,7 +281,6 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    // Defensive guards for older records
     if (!user.digitalShelf) {
       user.digitalShelf = [];
     }
@@ -294,42 +288,40 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       user.credits = 100;
     }
 
-    // ─────────────────────────────────────────────────────────────
-    // STRICT DUPLICATE CHECK: 1 User cannot rent or buy twice
-    // ─────────────────────────────────────────────────────────────
     const existingEntry = user.digitalShelf.find(
       (item) => item.book && item.book.toString() === bookId.toString()
     );
 
-    if (existingEntry) {
-      if (existingEntry.plan === "lifetime" || !existingEntry.expiresAt) {
-        return res.status(400).json({
-          message: "You already own lifetime access to this e-book. You cannot purchase or rent it again.",
-        });
-      }
-
-      if (new Date(existingEntry.expiresAt) > new Date()) {
-        const validTill = new Date(existingEntry.expiresAt).toLocaleDateString("en-IN", {
-          day: "2-digit",
-          month: "short",
-          year: "numeric",
-        });
-        return res.status(400).json({
-          message: `You already have an active rental for this e-book valid until ${validTill}. You cannot rent or buy it again while active.`,
-        });
-      }
-    }
-
-    // Double check active Issue lease record
     const activeIssue = await Issue.findOne({
       book: bookId,
       member: userId,
       status: "issued",
-      dueDate: { $gt: new Date() },
     });
-    if (activeIssue) {
+
+    if (
+      existingEntry?.plan === "lifetime" ||
+      (existingEntry && !existingEntry.expiresAt) ||
+      activeIssue?.digitalPlan === "lifetime"
+    ) {
       return res.status(400).json({
-        message: "You already have an active rental pass for this e-book.",
+        message: "You already own lifetime access to this e-book. You cannot purchase or rent it again.",
+      });
+    }
+
+    const now = new Date();
+    const hasActiveShelf = Boolean(existingEntry?.expiresAt && new Date(existingEntry.expiresAt) > now);
+    const hasActiveIssue = Boolean(activeIssue?.dueDate && new Date(activeIssue.dueDate) > now);
+
+    // Fresh purchase/rent blocked if already active; extend=true allowed to stack duration
+    if (!extend && (hasActiveShelf || hasActiveIssue)) {
+      const refDate = hasActiveIssue ? activeIssue.dueDate : existingEntry.expiresAt;
+      const validTill = new Date(refDate).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+      return res.status(400).json({
+        message: `You already have an active rental for this e-book valid until ${validTill}. Use Extend in My Library to add more days.`,
       });
     }
 
@@ -353,11 +345,16 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       user.credits = Math.max(0, user.credits - cost.credits);
     }
 
-    // 3. Expiration calculation
-    const now = new Date();
+    // 3. Expiration calculation (Extend adds new days onto current active end date)
+    let baseDate = now;
+    if (extend) {
+      if (hasActiveIssue) baseDate = new Date(activeIssue.dueDate);
+      else if (hasActiveShelf) baseDate = new Date(existingEntry.expiresAt);
+    }
+
     let expiresAt = null;
     if (plan !== "lifetime") {
-      expiresAt = new Date(now.getTime() + cost.days * 24 * 60 * 60 * 1000);
+      expiresAt = new Date(baseDate.getTime() + cost.days * 24 * 60 * 60 * 1000);
     }
 
     // 4. Update Digital Shelf
@@ -370,7 +367,7 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       plan,
       paymentMode,
       amountPaid: paymentMode === "credits" ? cost.credits : cost.inr,
-      acquiredAt: now,
+      acquiredAt: extend && existingEntry?.acquiredAt ? existingEntry.acquiredAt : now,
       expiresAt,
     };
 
@@ -382,19 +379,17 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
 
     await user.save();
 
-    // 5. Create or Update Issue record for live reading lease tracking
-    const issueDueDate = expiresAt || new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000);
-    let issueDoc = await Issue.findOne({
-      book: bookId,
-      member: userId,
-      status: "issued",
-    });
+    // 5. Create or Update Issue record + reset 2-day reminder flag
+    const issueDueDate = expiresAt || new Date(now.getTime() + 3650 * 24 * 60 * 60 * 1000);
+    let issueDoc = activeIssue;
 
     if (issueDoc) {
       issueDoc.dueDate = issueDueDate;
       issueDoc.accessMode = "digital";
       issueDoc.digitalPlan = plan;
       issueDoc.paymentMode = paymentMode;
+      issueDoc.twoDayReminderSentAt = null;
+      if (extend) issueDoc.reissueCount = (issueDoc.reissueCount || 0) + 1;
       await issueDoc.save();
     } else {
       issueDoc = await Issue.create({
@@ -407,10 +402,11 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
         accessMode: "digital",
         digitalPlan: plan,
         paymentMode: paymentMode,
+        twoDayReminderSentAt: null,
       });
     }
 
-    // 6. CREATE ORDER LOG IN PurchaseRequest FOR ADMIN AUDIT & REVENUE TRACKING
+    // 6. CREATE ORDER LOG IN PurchaseRequest FOR ADMIN AUDIT & RECEIPT TRACKING
     await PurchaseRequest.create({
       requestedBy: userId,
       book: bookId,
@@ -419,7 +415,9 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       isbn: book.isbn,
       quantity: 1,
       neededUntil: issueDueDate,
-      reason: `Digital ${plan.toUpperCase()} Access (${paymentMode === "credits" ? `${cost.credits} Credits` : `₹${cost.inr}`})`,
+      reason: `Digital ${plan.toUpperCase()} ${extend ? "Extension" : "Access"} (${
+        paymentMode === "credits" ? `${cost.credits} Credits` : `₹${cost.inr}`
+      })`,
       status: "approved",
       accessMode: "digital",
       digitalPlan: plan,
@@ -432,15 +430,19 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
     // 7. Send notification to reader
     sendNotification({
       userId,
-      title: "Digital Access Unlocked",
-      message: `You now have access to "${book.title}" (${plan.toUpperCase()} pass). Added to your My Library.`,
+      title: extend ? "Rental Extended Successfully" : "Digital Access Unlocked",
+      message: extend
+        ? `Your rental for "${book.title}" has been extended (${plan.toUpperCase()} pass).`
+        : `You now have access to "${book.title}" (${plan.toUpperCase()} pass). Added to your My Library.`,
       type: "success",
       link: "/purchaser/my-issues",
     });
 
     res.json({
       success: true,
-      message: `Successfully unlocked "${book.title}" for ${plan.toUpperCase()} access!`,
+      message: extend
+        ? `Extended "${book.title}" (${plan.toUpperCase()} pass)!`
+        : `Successfully unlocked "${book.title}" for ${plan.toUpperCase()} access!`,
       plan,
       expiresAt,
       remainingCredits: user.credits,
@@ -470,12 +472,10 @@ export const getMyDigitalShelf = async (req, res) => {
 };
 
 // POST /api/books/:id/read-log
-// POST /api/books/:id/read-log
 export const logBookRead = async (req, res) => {
   try {
     const userId = String(req.user?.id || req.user?._id || "");
 
-    // Sirf purchaser (actual reader) ki reading hi analytics me count hogi
     if (req.user?.role !== "purchaser") {
       return res.json({ message: "Read tracking skipped for non-reader account", skipped: true });
     }
@@ -483,7 +483,6 @@ export const logBookRead = async (req, res) => {
     const book = await Book.findById(req.params.id);
     if (!book) return res.status(404).json({ message: "Book not found" });
 
-    // Agar author khud apni book khole toh count na ho
     if (book.createdBy && String(book.createdBy) === userId) {
       return res.json({ message: "Read tracking skipped for book author", skipped: true });
     }
@@ -501,6 +500,7 @@ export const logBookRead = async (req, res) => {
     res.status(500).json({ error: err.message });
   }
 };
+
 // GET /api/public/showcase (Public Landing Page — No auth required, metadata only)
 export const getPublicShowcase = async (req, res) => {
   try {

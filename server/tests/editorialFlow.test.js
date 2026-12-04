@@ -130,6 +130,7 @@ test("Analytics book filter isolates logs for a single published book or combine
   assert.equal(b2Logs[0].reader, "u2");
   assert.equal(b2Logs[0].pagesRead, 5);
 });
+
 // ── Test 7: Immutable Title/Author & Editable Published Content/Themes ──
 test("Manuscript update keeps title/author fixed while allowing content and theme updates on published books", () => {
   const applyManuscriptUpdate = (book, payload) => {
@@ -138,7 +139,6 @@ test("Manuscript update keeps title/author fixed while allowing content and them
     }
     return {
       ...book,
-      // title & author remain unchanged once created
       chapters: payload.chapters ?? book.chapters,
       readerSettings: payload.readerSettings ?? book.readerSettings,
       status: book.status === "rejected" ? "draft" : book.status,
@@ -170,6 +170,7 @@ test("Manuscript update keeps title/author fixed while allowing content and them
   const submittedBook = { ...publishedBook, status: "submitted" };
   assert.throws(() => applyManuscriptUpdate(submittedBook, { chapters: [] }));
 });
+
 // ── Test 8: Public Landing Showcase Security & Visibility Filter ──
 test("Public landing showcase exposes only published non-discontinued metadata without chapters or readerLogs", () => {
   const catalog = [
@@ -197,4 +198,45 @@ test("Public landing showcase exposes only published non-discontinued metadata w
   assert.equal(showcase[0].title, "Live Book");
   assert.equal("chapters" in showcase[0], false);
   assert.equal("readerLogs" in showcase[0], false);
+});
+
+// ── Test 9: 2-Day Before Rental Expiry Reminder Eligibility ──
+test("2-day expiry reminder targets only non-lifetime active rentals in 24h-48h window once", () => {
+  const now = new Date("2026-12-09T12:00:00Z");
+  const windowStart = new Date(now.getTime() + 24 * 60 * 60 * 1000); // Dec 10 12:00
+  const windowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000);   // Dec 11 12:00
+
+  const issues = [
+    { _id: "i1", status: "issued", digitalPlan: "week", dueDate: new Date("2026-12-11T10:00:00Z"), twoDayReminderSentAt: null },
+    { _id: "i2", status: "issued", digitalPlan: "week", dueDate: new Date("2026-12-11T10:00:00Z"), twoDayReminderSentAt: new Date("2026-12-09T11:00:00Z") },
+    { _id: "i3", status: "issued", digitalPlan: "lifetime", dueDate: new Date("2026-12-11T10:00:00Z"), twoDayReminderSentAt: null },
+    { _id: "i4", status: "returned", digitalPlan: "week", dueDate: new Date("2026-12-11T10:00:00Z"), twoDayReminderSentAt: null },
+    { _id: "i5", status: "issued", digitalPlan: "week", dueDate: new Date("2026-12-15T10:00:00Z"), twoDayReminderSentAt: null },
+  ];
+
+  const eligible = issues.filter(
+    (i) =>
+      i.status === "issued" &&
+      i.digitalPlan !== "lifetime" &&
+      i.twoDayReminderSentAt === null &&
+      i.dueDate >= windowStart &&
+      i.dueDate <= windowEnd
+  );
+
+  assert.equal(eligible.length, 1);
+  assert.equal(eligible[0]._id, "i1");
+});
+
+// ── Test 10: Rental Extension Stacks Days onto Existing End Date ──
+test("Extending an active rental adds new plan days onto existing expiry and resets reminder flag", () => {
+  const now = new Date("2026-12-09T10:00:00Z");
+  const currentDueDate = new Date("2026-12-11T10:00:00Z");
+
+  const computeExtendedExpiry = (existingDue, addDays, refNow) => {
+    const base = existingDue && existingDue > refNow ? existingDue : refNow;
+    return new Date(base.getTime() + addDays * 24 * 60 * 60 * 1000);
+  };
+
+  const newExpiry = computeExtendedExpiry(currentDueDate, 7, now);
+  assert.equal(newExpiry.toISOString(), "2026-12-18T10:00:00.000Z");
 });

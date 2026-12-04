@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { z } from "zod";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
@@ -17,6 +17,7 @@ export default function Login() {
   const { login } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
 
   const [form, setForm] = useState({ email: "", password: "" });
@@ -35,7 +36,7 @@ export default function Login() {
     setErrors((er) => ({ ...er, [e.target.name]: undefined }));
   };
 
- const handleSubmit = async (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
     const parsed = loginFormSchema.safeParse(form);
@@ -51,13 +52,24 @@ export default function Login() {
     try {
       const user = await login(parsed.data.email, parsed.data.password);
       toast.success(`Welcome back, ${user.name}`);
-      // ── Fixed 3-Way Dynamic Role Redirection ──
-      const targetPath =
+
+      const defaultPath =
         user.role === "librarian"
           ? "/librarian"
           : user.role === "editor"
           ? "/editor"
           : "/purchaser";
+
+      const fromLoc = location.state?.from;
+      const fromUrl = fromLoc ? `${fromLoc.pathname}${fromLoc.search || ""}` : "";
+      const rolePrefix =
+        user.role === "librarian" ? "/librarian" : user.role === "editor" ? "/editor" : "/purchaser";
+
+      const targetPath =
+        fromUrl && (fromUrl.startsWith(rolePrefix) || fromUrl.startsWith("/read/"))
+          ? fromUrl
+          : defaultPath;
+
       navigate(targetPath, { replace: true });
     } catch (err) {
       setError(getErrorMessage(err, "Login failed"));

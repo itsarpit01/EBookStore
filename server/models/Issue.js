@@ -17,7 +17,7 @@ const issueSchema = new mongoose.Schema(
     reissueRequested: { type: Boolean, default: false },
     reissueRequestedDate: { type: Date },
 
-    // ── NEW: Physical vs Digital Tracking ──
+    // ── Physical vs Digital Tracking ──
     accessMode: {
       type: String,
       enum: ["physical", "digital"],
@@ -31,6 +31,10 @@ const issueSchema = new mongoose.Schema(
     paymentMode: {
       type: String,
       enum: ["credits", "cash", "razorpay"],
+      default: null,
+    },
+    twoDayReminderSentAt: {
+      type: Date,
       default: null,
     },
   },

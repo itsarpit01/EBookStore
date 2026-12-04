@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/axios";
 import { useToast } from "../context/ToastContext";
 import ConfirmModal from "../components/ConfirmModal";
+import RequestFormModal from "../components/RequestFormModal";
 import { getErrorMessage } from "../utils/errors";
 import { formatDate } from "../utils/format";
 
@@ -14,13 +15,16 @@ const TABS = [
 
 export default function PurchaserIssues() {
   const toast = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+
   const [issues, setIssues] = useState([]);
   const [tab, setTab] = useState("");
   const [loading, setLoading] = useState(true);
 
-  // Early Return State
+  // Early Return & Extend State
   const [returnTarget, setReturnTarget] = useState(null);
   const [returning, setReturning] = useState(false);
+  const [extendTarget, setExtendTarget] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -38,11 +42,41 @@ export default function PurchaserIssues() {
     load();
   }, [load]);
 
+  // Email ke "Extend Rental Now" link se aane par modal auto-open hoga
+  useEffect(() => {
+    if (loading || issues.length === 0) return;
+
+    const action = searchParams.get("action");
+    const targetBookId = searchParams.get("bookId");
+    const targetIssueId = searchParams.get("issueId");
+
+    if (action === "extend" && (targetBookId || targetIssueId)) {
+      const matched = issues.find(
+        (i) =>
+          (targetIssueId && String(i._id) === String(targetIssueId)) ||
+          (targetBookId && String(i.book?._id || i.book) === String(targetBookId))
+      );
+
+      if (matched) {
+        if (matched.digitalPlan === "lifetime") {
+          toast.info(`You already own Lifetime access to "${matched.book?.title || "this book"}".`);
+        } else {
+          setExtendTarget(matched);
+        }
+      } else {
+        toast.info("Rental record not found or already removed.");
+      }
+
+      // Query params clear karein taaki modal close karne par dubara na khule
+      setSearchParams({}, { replace: true });
+    }
+  }, [loading, issues, searchParams, setSearchParams, toast]);
+
   const handleReturnEarly = async () => {
     if (!returnTarget) return;
     setReturning(true);
     try {
-      await api.patch(`/issues/${returnTarget._id}/return`);
+      await api.post(`/issues/${returnTarget._id}/return`);
       toast.success(
         `"${returnTarget.book?.title || "Book"}" returned early. 1 rental slot has been freed up in your plan.`
       );
@@ -208,6 +242,26 @@ export default function PurchaserIssues() {
                         {isActiveRental && (
                           <button
                             type="button"
+                            className="btn btn-sm"
+                            onClick={() => setExtendTarget(i)}
+                            title="Extend your rental duration"
+                            style={{
+                              background: "#eef2ff",
+                              color: "#4338ca",
+                              border: "1px solid #c7d2fe",
+                              boxShadow: "none",
+                              fontWeight: 700,
+                              fontSize: "0.78rem",
+                              padding: "5px 12px",
+                            }}
+                          >
+                            Extend
+                          </button>
+                        )}
+
+                        {isActiveRental && (
+                          <button
+                            type="button"
                             className="btn btn-sm btn-soft"
                             onClick={() => setReturnTarget(i)}
                             title="Return early to free up a rental slot in your plan"
@@ -241,6 +295,23 @@ export default function PurchaserIssues() {
           loading={returning}
           onConfirm={handleReturnEarly}
           onClose={() => setReturnTarget(null)}
+        />
+      )}
+
+      {/* Extend Rental / Upgrade Modal (manual click or redirected via reminder email) */}
+      {extendTarget && (
+        <RequestFormModal
+          key={`extend-${extendTarget._id}`}
+          initial={{
+            bookId: extendTarget.book?._id || extendTarget.book,
+            isExtend: true,
+            currentExpiresAt: extendTarget.dueDate,
+          }}
+          onClose={() => setExtendTarget(null)}
+          onSaved={() => {
+            setExtendTarget(null);
+            load();
+          }}
         />
       )}
     </>

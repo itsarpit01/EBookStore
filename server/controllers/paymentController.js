@@ -62,7 +62,7 @@ export const createOrder = async (req, res) => {
     const receipt = `pass_${userId.toString().slice(-4)}_${Date.now().toString().slice(-6)}`;
 
     const order = await razorpay.orders.create({
-      amount: payableAmount * 100, // in paise
+      amount: payableAmount * 100,
       currency: "INR",
       receipt,
       notes: { userId: userId.toString(), tier, type: "membership" },
@@ -122,7 +122,7 @@ export const verifyPayment = async (req, res) => {
       { upsert: true }
     );
 
-     const bonusCredits = tier === "ultimate" ? 400 : 200;
+    const bonusCredits = tier === "ultimate" ? 400 : 200;
 
     const updatedUser = await User.findByIdAndUpdate(
       userId,
@@ -141,12 +141,12 @@ export const verifyPayment = async (req, res) => {
 };
 
 // ─────────────────────────────────────────────────────────────
-// 2. BOOK RENT & BUY PAYMENTS (1-Day, 1-Week, 1-Year, Lifetime)
+// 2. BOOK RENT, BUY & EXTEND PAYMENTS (1-Day, 1-Week, 1-Year, Lifetime)
 // ─────────────────────────────────────────────────────────────
 
 export const createBookOrder = async (req, res) => {
   try {
-    const { bookId, plan } = req.body;
+    const { bookId, plan, extend = false } = req.body;
     const userId = req.user?.id || req.user?._id;
 
     const book = await Book.findById(bookId);
@@ -155,13 +155,12 @@ export const createBookOrder = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    // Duplicate check
     const existing = (user.digitalShelf || []).find((i) => i.book && i.book.toString() === bookId.toString());
     if (existing) {
       if (existing.plan === "lifetime" || !existing.expiresAt) {
         return res.status(400).json({ message: "You already own lifetime access to this e-book." });
       }
-      if (new Date(existing.expiresAt) > new Date()) {
+      if (!extend && new Date(existing.expiresAt) > new Date()) {
         return res.status(400).json({ message: "You already have an active rental for this e-book." });
       }
     }
@@ -179,7 +178,13 @@ export const createBookOrder = async (req, res) => {
       amount: amountInInr * 100,
       currency: "INR",
       receipt: `bk_${userId.toString().slice(-4)}_${Date.now().toString().slice(-6)}`,
-      notes: { userId: userId.toString(), bookId: bookId.toString(), plan, type: "book_access" },
+      notes: {
+        userId: userId.toString(),
+        bookId: bookId.toString(),
+        plan,
+        extend: String(Boolean(extend)),
+        type: "book_access",
+      },
     });
 
     await Transaction.create({
@@ -207,7 +212,7 @@ export const createBookOrder = async (req, res) => {
 
 export const verifyBookPayment = async (req, res) => {
   try {
-    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, bookId, plan } = req.body;
+    const { razorpay_order_id, razorpay_payment_id, razorpay_signature, bookId, plan, extend = false } = req.body;
     const userId = req.user?.id || req.user?._id;
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !bookId || !plan) {
@@ -241,23 +246,44 @@ export const verifyBookPayment = async (req, res) => {
     const amountInInr = pricing[plan] || 70;
 
     const now = new Date();
-    const expiresAt = plan === "lifetime" ? null : new Date(now.getTime() + days * 24 * 60 * 60 * 1000);
-
-    // 1. Digital Shelf update
     if (!user.digitalShelf) user.digitalShelf = [];
     const idx = user.digitalShelf.findIndex((i) => i.book && i.book.toString() === bookId.toString());
-    const shelfEntry = { book: bookId, plan, paymentMode: "razorpay", amountPaid: amountInInr, acquiredAt: now, expiresAt };
+    const existing = idx >= 0 ? user.digitalShelf[idx] : null;
+    let issueDoc = await Issue.findOne({ book: bookId, member: userId, status: "issued" });
+
+    let baseDate = now;
+    if (extend) {
+      if (issueDoc?.dueDate && new Date(issueDoc.dueDate) > now) {
+        baseDate = new Date(issueDoc.dueDate);
+      } else if (existing?.expiresAt && new Date(existing.expiresAt) > now) {
+        baseDate = new Date(existing.expiresAt);
+      }
+    }
+
+    const expiresAt =
+      plan === "lifetime" ? null : new Date(baseDate.getTime() + days * 24 * 60 * 60 * 1000);
+
+    // 1. Digital Shelf update
+    const shelfEntry = {
+      book: bookId,
+      plan,
+      paymentMode: "razorpay",
+      amountPaid: amountInInr,
+      acquiredAt: extend && existing?.acquiredAt ? existing.acquiredAt : now,
+      expiresAt,
+    };
     if (idx >= 0) user.digitalShelf[idx] = shelfEntry;
     else user.digitalShelf.push(shelfEntry);
     await user.save();
 
-    // 2. Issue Record create/update
-    const issueDueDate = expiresAt || new Date(Date.now() + 3650 * 24 * 60 * 60 * 1000);
-    let issueDoc = await Issue.findOne({ book: bookId, member: userId, status: "issued" });
+    // 2. Issue Record create/update + reset 2-day reminder flag
+    const issueDueDate = expiresAt || new Date(now.getTime() + 3650 * 24 * 60 * 60 * 1000);
     if (issueDoc) {
       issueDoc.dueDate = issueDueDate;
       issueDoc.digitalPlan = plan;
       issueDoc.paymentMode = "razorpay";
+      issueDoc.twoDayReminderSentAt = null;
+      if (extend) issueDoc.reissueCount = (issueDoc.reissueCount || 0) + 1;
       await issueDoc.save();
     } else {
       issueDoc = await Issue.create({
@@ -270,6 +296,7 @@ export const verifyBookPayment = async (req, res) => {
         accessMode: "digital",
         digitalPlan: plan,
         paymentMode: "razorpay",
+        twoDayReminderSentAt: null,
       });
     }
 
@@ -282,7 +309,7 @@ export const verifyBookPayment = async (req, res) => {
       isbn: book.isbn,
       quantity: 1,
       neededUntil: issueDueDate,
-      reason: `Digital ${plan.toUpperCase()} Access (₹${amountInInr} via Razorpay)`,
+      reason: `Digital ${plan.toUpperCase()} ${extend ? "Extension" : "Access"} (₹${amountInInr} via Razorpay)`,
       status: "approved",
       accessMode: "digital",
       digitalPlan: plan,
@@ -298,7 +325,14 @@ export const verifyBookPayment = async (req, res) => {
       { paymentId: razorpay_payment_id, status: "success", startDate: now, endDate: expiresAt }
     );
 
-    res.json({ success: true, message: `Payment verified! "${book.title}" added to your My Library.`, plan, expiresAt });
+    res.json({
+      success: true,
+      message: extend
+        ? `Payment verified! Rental for "${book.title}" extended.`
+        : `Payment verified! "${book.title}" added to your My Library.`,
+      plan,
+      expiresAt,
+    });
   } catch (error) {
     console.error("Book verify error:", error);
     res.status(500).json({ message: error.message || "Failed to verify book payment" });

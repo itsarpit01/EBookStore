@@ -280,7 +280,7 @@ The LibraryHub Team`;
         <p style="margin:4px 0 0 0;font-size:13px;color:#6b7280">Your Smart Campus Library Companion</p>
       </div>
 
-      <h2 style="font-size:18px;color:#111827;margin-top:0">Welcome aboard, ${escapeHtml(name)}! 👋</h2>
+      <h2 style="font-size:18px;color:#111827;margin-top:0">Welcome aboard, ${escapeHtml(name)}!</h2>
       <p style="font-size:14px;line-height:1.6;color:#4b5563">
         We're thrilled to have you with us. Your account is fully active and ready to explore thousands of titles, manage loans, and track your reading journey.
       </p>
@@ -302,7 +302,6 @@ The LibraryHub Team`;
 
 /* ---------------- 4. DEPRECATED INSTANT BOOK ALERT (Kept for safe backward-compat) ---------------- */
 export const sendNewBookAlertEmail = async () => {
-  // Discontinued in favor of Weekly Digest - no-op to prevent server crash
   return true;
 };
 
@@ -312,7 +311,7 @@ export const sendWeeklyNewArrivalsDigestEmail = async (recipients, books) => {
   const clientUrl = getCleanClientUrl();
   const catalogUrl = `${clientUrl}/purchaser/books`;
   const count = books.length;
-  const subject = `📚 Weekly New Arrivals: ${count} fresh ${count === 1 ? "book" : "books"} added this week!`;
+  const subject = `Weekly New Arrivals: ${count} fresh ${count === 1 ? "book" : "books"} added this week!`;
 
   const booksTextList = books
     .slice(0, 10)
@@ -400,7 +399,6 @@ export const sendBookDiscontinuedEmail = async ({ to, name, bookTitle, reason, e
   const issuesUrl = `${clientUrl}/purchaser/my-issues`;
   const subject = `Urgent Notice: "${bookTitle}" Discontinued - Please Return`;
 
-  const dateStr = effectiveDate ? new Date(effectiveDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "Immediate";
   const dueStr = newDueDate ? new Date(newDueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "Within 7 days";
 
   const textContent = `Hello ${name},
@@ -426,31 +424,75 @@ Important Notice: The book "${bookTitle}" has been discontinued. Please return b
   }
 };
 
-/* ---------------- 6. DUE DATE 2-DAY REMINDER ---------------- */
-export const sendDueDateReminderEmail = async ({ to, name, bookTitle, dueDate, issueId }) => {
+/* ---------------- 6. DUE DATE 2-DAY RENTAL EXPIRY REMINDER ---------------- */
+export const sendDueDateReminderEmail = async ({
+  to,
+  name,
+  bookTitle,
+  dueDate,
+  issueId,
+  bookId,
+}) => {
   const clientUrl = getCleanClientUrl();
-  const dueStr = dueDate ? new Date(dueDate).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "in 2 days";
-  const subject = `Reminder: "${bookTitle}" is Due in 2 Days (${dueStr})`;
+  const dueStr = dueDate
+    ? new Date(dueDate).toLocaleDateString("en-IN", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      })
+    : "in 2 days";
+  const subject = `Reminder: Your rental for "${bookTitle}" ends in 2 days (${dueStr})`;
 
-  const returnUrl = `${clientUrl}/purchaser/my-issues?action=return&issueId=${issueId}`;
-  const reissueUrl = `${clientUrl}/purchaser/my-issues?action=reissue&issueId=${issueId}`;
+  const extendUrl = `${clientUrl}/purchaser/my-issues?action=extend&bookId=${
+    bookId || ""
+  }&issueId=${issueId || ""}`;
+  const libraryUrl = `${clientUrl}/purchaser/my-issues`;
 
-  const textContent = `Hello ${name}, "${bookTitle}" is due on ${dueStr}. Reissue: ${reissueUrl} or Return: ${returnUrl}`;
+  const textContent = `Hello ${name},
+
+Your rental access for "${bookTitle}" is ending soon on ${dueStr} (2 days remaining).
+
+If you want to keep reading, extend your rental directly here:
+${extendUrl}
+
+Or open My Library & Subscriptions:
+${libraryUrl}`;
 
   const htmlContent = `
-    <div style="font-family:system-ui,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e5e7eb;border-radius:12px;">
-      <h2 style="color:#5c6bc0;margin-top:0">Due Date Reminder</h2>
-      <p>Hello <strong>${escapeHtml(name)}</strong>,</p>
-      <p>Your issued book <strong>"${escapeHtml(bookTitle)}"</strong> is due on: <b>${dueStr}</b></p>
-      <div style="display:flex;gap:12px;margin:20px 0;">
-        <a href="${reissueUrl}" style="background:#5c6bc0;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;">🔄 Reissue / Extend</a>
-        <a href="${returnUrl}" style="background:#10b981;color:#ffffff;padding:10px 18px;border-radius:8px;text-decoration:none;">📦 Return Book</a>
+    <div style="font-family:system-ui,-apple-system,sans-serif;max-width:540px;margin:auto;padding:26px;background:#ffffff;border:1px solid #e5e7eb;border-radius:12px;color:#1f2937">
+      <div style="border-bottom:1px solid #f3f4f6;padding-bottom:14px;margin-bottom:18px">
+        <h2 style="color:#4f46e5;margin:0;font-size:20px;font-weight:800">ReadHub Rental Reminder</h2>
+        <p style="margin:4px 0 0 0;font-size:13px;color:#6b7280">Your e-book reading pass is expiring soon</p>
       </div>
+
+      <p style="font-size:14px;line-height:1.6">Hello <strong>${escapeHtml(name)}</strong>,</p>
+      <p style="font-size:14px;line-height:1.6;color:#374151">
+        Your rental for <strong>"${escapeHtml(bookTitle)}"</strong> is scheduled to end on <strong>${dueStr}</strong> (in 2 days).
+      </p>
+      <p style="font-size:14px;line-height:1.6;color:#4b5563">
+        Want more time to finish reading? Extend your rental now—your new days will be added onto your current end date (${dueStr}).
+      </p>
+
+      <div style="text-align:center;margin:24px 0">
+        <a href="${extendUrl}" style="background:#4f46e5;color:#ffffff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:700;font-size:14px;display:inline-block">
+          Extend Rental Now &rarr;
+        </a>
+      </div>
+
+      <p style="font-size:12px;color:#6b7280;text-align:center;margin:0">
+        Or visit <a href="${libraryUrl}" style="color:#4f46e5;text-decoration:underline">My Library & Subscriptions</a> anytime.
+      </p>
     </div>
   `;
 
   try {
-    await sendMailGeneric({ to, toName: name, subject, html: htmlContent, text: textContent });
+    await sendMailGeneric({
+      to,
+      toName: name,
+      subject,
+      html: htmlContent,
+      text: textContent,
+    });
   } catch (err) {
     console.error(`[Mailer] Due reminder failed for ${to}:`, err.message);
   }

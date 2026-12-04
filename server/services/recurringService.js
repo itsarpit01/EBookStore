@@ -51,7 +51,7 @@ const saveDigestWeek = (weekId) => {
 };
 // ─────────────────────────────────────────────────────────────────────────────
 
-// 1. Check books due in 2 days (48h reminder) & send interactive reminder email
+// 1. Check books due in 2 days (24h-48h window) & send reminder email once per cycle
 const checkTwoDayDueReminders = async () => {
   try {
     const now = new Date();
@@ -60,31 +60,42 @@ const checkTwoDayDueReminders = async () => {
 
     const upcomingIssues = await Issue.find({
       status: "issued",
+      digitalPlan: { $ne: "lifetime" },
       dueDate: { $gte: windowStart, $lte: windowEnd },
+      twoDayReminderSentAt: null,
     }).populate("book member");
+
+    let sentCount = 0;
 
     for (const issue of upcomingIssues) {
       if (issue.member?.email && issue.book) {
+        const extendLink = `/purchaser/my-issues?action=extend&bookId=${issue.book._id}&issueId=${issue._id}`;
+
         await sendDueDateReminderEmail({
           to: issue.member.email,
           name: issue.member.name,
           bookTitle: issue.book.title,
           dueDate: issue.dueDate,
           issueId: issue._id,
+          bookId: issue.book._id,
         });
 
         await sendNotification({
           userId: issue.member._id,
-          title: "Book Due in 2 Days",
-          message: `Reminder: "${issue.book.title}" is due on ${formatDateStr(
+          title: "Book Rental Ending in 2 Days",
+          message: `Reminder: Your rental for "${issue.book.title}" ends on ${formatDateStr(
             issue.dueDate
-          )}. You can reissue or return it now.`,
+          )}. Click to extend your rental.`,
           type: "warning",
-          link: `/purchaser/my-issues`,
+          link: extendLink,
         });
+
+        issue.twoDayReminderSentAt = new Date();
+        await issue.save();
+        sentCount += 1;
       }
     }
-    console.log(`[Recurring] Checked 2-day due reminders: sent ${upcomingIssues.length} reminder(s)`);
+    console.log(`[Recurring] Checked 2-day due reminders: sent ${sentCount} reminder(s)`);
   } catch (err) {
     console.error("[Recurring] checkTwoDayDueReminders error:", err);
   }
@@ -188,28 +199,21 @@ const checkWeeklyNewArrivalsDigest = async () => {
     const currentWeek = getWeekId(now);
     const savedWeek = getSavedDigestWeek();
 
-    // Target day: 5 = Friday (0 = Sun, 1 = Mon, ..., 5 = Fri)
-    // Testing ke liye `.env` me WEEKLY_DIGEST_FORCE=true kar sakte hain
     const targetDay = Number(process.env.WEEKLY_DIGEST_DAY ?? 5);
     const isTargetDay = now.getDay() === targetDay;
     const forceRun = process.env.WEEKLY_DIGEST_FORCE === "true";
 
     if (!forceRun) {
-      // Sirf target day par chalega
       if (!isTargetDay) return;
-
-      // Agar is hafte pehle hi ja chuki hai, toh dubara nahi bhejega
       if (savedWeek === currentWeek) return;
     }
 
-    // Pichle 7 dino me add hui kitabein fetch karo
     const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
     const newBooks = await Book.find({
       createdAt: { $gte: sevenDaysAgo },
       isDiscontinued: { $ne: true },
     }).sort({ createdAt: -1 });
 
-    // ⭐ KEY RULE: Agar is hafte koi book add nahi hui, toh bilkul mail nahi jayegi!
     if (!newBooks || newBooks.length === 0) {
       console.log(`[Recurring] Weekly Digest: No new books added in the past 7 days. Skipping email.`);
       saveDigestWeek(currentWeek);
@@ -241,14 +245,12 @@ export const startRecurringJobs = () => {
     await checkUpcomingDueDates();
     await checkOverdueBooksAndFines();
     await checkMembershipExpiries();
-    await checkWeeklyNewArrivalsDigest(); // <-- Weekly Digest Check Included
+    await checkWeeklyNewArrivalsDigest();
     console.log("[Recurring] Scheduled checks complete.");
   };
 
-  // 1. Server start hone ke 5 sec baad run karega
   setTimeout(runAllJobs, 5000);
 
-  // 2. Har 1 ghante (3600000 ms) me background me automatically check karega
   const ONE_HOUR = 60 * 60 * 1000;
   setInterval(runAllJobs, ONE_HOUR);
 };

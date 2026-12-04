@@ -11,13 +11,15 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
   const toast = useToast();
 
   const bookId = initial.bookId || "";
+  const isExtend = Boolean(initial.isExtend);
+  const currentExpiresAt = initial.currentExpiresAt || null;
 
   const [book, setBook] = useState(null);
   const [loadingBook, setLoadingBook] = useState(true);
   const [userCredits, setUserCredits] = useState(user?.credits ?? 100);
   const [alreadyOwnedInfo, setAlreadyOwnedInfo] = useState(null);
   const [selectedPlan, setSelectedPlan] = useState("week");
-  const [paymentMode, setPaymentMode] = useState("razorpay"); // Default to Razorpay
+  const [paymentMode, setPaymentMode] = useState("razorpay");
   const [processing, setProcessing] = useState(false);
   const [showUpgradeModal, setShowUpgradeModal] = useState(false);
   const [error, setError] = useState("");
@@ -39,7 +41,6 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
             setUserCredits(shelfRes.data.credits);
           }
 
-          // Check if already in shelf
           const existing = shelf.find((item) => String(item.book?._id || item.book) === String(bookId));
           if (existing) {
             const isLifetime = existing.plan === "lifetime" || !existing.expiresAt;
@@ -74,8 +75,8 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
 
   const currentPlan = plans.find((p) => p.id === selectedPlan) || plans[1];
   const hasEnoughCredits = userCredits >= currentPlan.credits;
+  const isBlockedByOwnership = Boolean(alreadyOwnedInfo && (alreadyOwnedInfo.isLifetime || !isExtend));
 
-  // Helper to load Razorpay script on-the-fly
   const ensureRazorpayLoaded = async () => {
     if (window.Razorpay) return true;
     return new Promise((resolve) => {
@@ -90,7 +91,7 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
   const handleCheckout = async () => {
     setError("");
 
-    if (alreadyOwnedInfo) {
+    if (isBlockedByOwnership) {
       setError(
         alreadyOwnedInfo.isLifetime
           ? "You already own lifetime access to this e-book."
@@ -99,9 +100,7 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
       return;
     }
 
-    // ───────────────────────────────────────────
-    // OPTION 1: PAY WITH CREDITS (Instant Deduct)
-    // ───────────────────────────────────────────
+    // OPTION 1: PAY WITH CREDITS
     if (paymentMode === "credits") {
       if (!hasEnoughCredits) {
         setError(`Insufficient credits. You need ${currentPlan.credits} credits, but have ${userCredits}.`);
@@ -113,9 +112,14 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
         await api.post(`/books/${bookId}/digital-access`, {
           plan: selectedPlan,
           paymentMode: "credits",
+          extend: isExtend,
         });
 
-        toast.success(`"${book?.title || 'Book'}" unlocked with ${currentPlan.credits} credits!`);
+        toast.success(
+          isExtend
+            ? `Rental for "${book?.title || "Book"}" extended with ${currentPlan.credits} credits!`
+            : `"${book?.title || "Book"}" unlocked with ${currentPlan.credits} credits!`
+        );
         window.dispatchEvent(new Event("quota-updated"));
         if (onSaved) onSaved();
         onClose();
@@ -127,9 +131,7 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
       return;
     }
 
-    // ───────────────────────────────────────────
-    // OPTION 2: PAY WITH RAZORPAY (Card / UPI)
-    // ───────────────────────────────────────────
+    // OPTION 2: PAY WITH RAZORPAY
     const sdkLoaded = await ensureRazorpayLoaded();
     if (!sdkLoaded || !window.Razorpay) {
       setError("Razorpay SDK failed to load. Please check your internet connection.");
@@ -138,21 +140,20 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
 
     setProcessing(true);
     try {
-      // 1. Create order on backend
       const res = await api.post("/payment/create-book-order", {
         bookId,
         plan: selectedPlan,
+        extend: isExtend,
       });
 
       const { orderId, amount, currency, keyId } = res.data;
 
-      // 2. Open Razorpay Checkout modal
       const options = {
         key: keyId || import.meta.env.VITE_RAZORPAY_KEY_ID,
         amount,
         currency: currency || "INR",
         name: "ReadHub E-Book Store",
-        description: `${currentPlan.title} • ${book?.title || "E-Book"}`,
+        description: `${isExtend ? "Extend • " : ""}${currentPlan.title} • ${book?.title || "E-Book"}`,
         order_id: orderId,
         prefill: {
           name: user?.name || "",
@@ -168,16 +169,20 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
         },
         handler: async function (response) {
           try {
-            // 3. Verify signature on backend
             await api.post("/payment/verify-book-order", {
               razorpay_order_id: response.razorpay_order_id,
               razorpay_payment_id: response.razorpay_payment_id,
               razorpay_signature: response.razorpay_signature,
               bookId,
               plan: selectedPlan,
+              extend: isExtend,
             });
 
-            toast.success(`Payment verified! "${book?.title || 'Book'}" added to your My Library!`);
+            toast.success(
+              isExtend
+                ? `Payment verified! Rental for "${book?.title || "Book"}" extended.`
+                : `Payment verified! "${book?.title || "Book"}" added to your My Library!`
+            );
             window.dispatchEvent(new Event("quota-updated"));
             if (onSaved) onSaved();
             onClose();
@@ -201,30 +206,59 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
     }
   };
 
+  const displayValidityDate = currentExpiresAt || alreadyOwnedInfo?.expiresAt;
+
   return (
     <>
-      <Modal title="Rent / Buy E-Book" onClose={onClose} maxWidth="560px">
+      <Modal
+        title={isExtend ? "Extend Rental / Upgrade Access" : "Rent / Buy E-Book"}
+        onClose={onClose}
+        maxWidth="560px"
+      >
         {loadingBook ? (
           <p className="empty">Loading book details...</p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
             {error && <div className="alert-error">{error}</div>}
 
-            {/* Already Owned Alert */}
-            {alreadyOwnedInfo && (
+            {isExtend && !alreadyOwnedInfo?.isLifetime ? (
               <div
                 style={{
-                  background: "#ecfdf5",
-                  border: "1px solid #a7f3d0",
-                  color: "#065f46",
+                  background: "#eef2ff",
+                  border: "1px solid #c7d2fe",
+                  color: "#3730a3",
                   padding: "12px 16px",
                   borderRadius: "10px",
                   fontWeight: 600,
-                  fontSize: "0.88rem",
+                  fontSize: "0.86rem",
                 }}
               >
-                ✓ You already have active access to this e-book. You cannot purchase or rent it twice.
+                Current rental valid until{" "}
+                {displayValidityDate
+                  ? new Date(displayValidityDate).toLocaleDateString("en-IN", {
+                      day: "2-digit",
+                      month: "short",
+                      year: "numeric",
+                    })
+                  : "active end date"}
+                . Selected duration will be added onto your remaining rental time.
               </div>
+            ) : (
+              alreadyOwnedInfo && (
+                <div
+                  style={{
+                    background: "#ecfdf5",
+                    border: "1px solid #a7f3d0",
+                    color: "#065f46",
+                    padding: "12px 16px",
+                    borderRadius: "10px",
+                    fontWeight: 600,
+                    fontSize: "0.88rem",
+                  }}
+                >
+                  You already have active access to this e-book. You cannot purchase or rent it twice.
+                </div>
+              )
             )}
 
             {book && (
@@ -271,9 +305,9 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
             )}
 
             {/* Step 1: Select Plan */}
-            <div style={{ opacity: alreadyOwnedInfo ? 0.5 : 1, pointerEvents: alreadyOwnedInfo ? "none" : "auto" }}>
+            <div style={{ opacity: isBlockedByOwnership ? 0.5 : 1, pointerEvents: isBlockedByOwnership ? "none" : "auto" }}>
               <label style={{ fontSize: "0.88rem", fontWeight: 700, marginBottom: 8, display: "block" }}>
-                1. Select Digital Access Plan
+                1. {isExtend ? "Select Extension / Upgrade Plan" : "Select Digital Access Plan"}
               </label>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 {plans.map((p) => {
@@ -322,12 +356,11 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
             </div>
 
             {/* Step 2: Payment Method */}
-            <div style={{ opacity: alreadyOwnedInfo ? 0.5 : 1, pointerEvents: alreadyOwnedInfo ? "none" : "auto" }}>
+            <div style={{ opacity: isBlockedByOwnership ? 0.5 : 1, pointerEvents: isBlockedByOwnership ? "none" : "auto" }}>
               <label style={{ fontSize: "0.88rem", fontWeight: 700, marginBottom: 8, display: "block" }}>
                 2. Select Payment Method
               </label>
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                {/* Razorpay Online Option */}
                 <div
                   onClick={() => setPaymentMode("razorpay")}
                   style={{
@@ -349,7 +382,6 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
                   </div>
                 </div>
 
-                {/* Credits Option */}
                 <div
                   onClick={() => setPaymentMode("credits")}
                   style={{
@@ -398,15 +430,17 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
                 type="button"
                 className="btn btn-primary"
                 onClick={handleCheckout}
-                disabled={processing || Boolean(alreadyOwnedInfo) || (paymentMode === "credits" && !hasEnoughCredits)}
+                disabled={processing || isBlockedByOwnership || (paymentMode === "credits" && !hasEnoughCredits)}
               >
-                {processing ? (
-                  "Processing..."
-                ) : paymentMode === "razorpay" ? (
-                  `Pay ₹${currentPlan.inr} via Razorpay`
-                ) : (
-                  `Unlock with ${currentPlan.credits} Credits`
-                )}
+                {processing
+                  ? "Processing..."
+                  : paymentMode === "razorpay"
+                  ? isExtend
+                    ? `Pay ₹${currentPlan.inr} & Extend`
+                    : `Pay ₹${currentPlan.inr} via Razorpay`
+                  : isExtend
+                  ? `Extend with ${currentPlan.credits} Credits`
+                  : `Unlock with ${currentPlan.credits} Credits`}
               </button>
             </div>
           </div>

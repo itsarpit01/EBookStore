@@ -5,7 +5,6 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
 import { formatDate } from "../utils/format";
-import Modal from "../components/Modal";
 import { SearchIcon } from "../components/Icons";
 
 // ── Shared Status Badge for Purchaser & Librarian Panels ──
@@ -67,7 +66,6 @@ export default function PurchaserRequests() {
 
   const PAGE_SIZE = 8;
   const [page, setPage] = useState(1);
-  const [viewRequest, setViewRequest] = useState(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -221,7 +219,6 @@ export default function PurchaserRequests() {
                 <th>Access Plan</th>
                 <th>Valid Until</th>
                 <th>Status</th>
-                <th style={{ textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
@@ -257,16 +254,6 @@ export default function PurchaserRequests() {
                       )}
                     </td>
                     <td>{statusBadge(r)}</td>
-                    <td style={{ textAlign: "right" }}>
-                      <button
-                        type="button"
-                        className="btn btn-soft btn-sm"
-                        onClick={() => setViewRequest(r)}
-                        style={{ fontSize: "0.78rem", padding: "4px 10px" }}
-                      >
-                        View Details
-                      </button>
-                    </td>
                   </tr>
                 );
               })}
@@ -283,39 +270,6 @@ export default function PurchaserRequests() {
             </div>
           )}
         </div>
-      )}
-
-      {/* View Details / Receipt Modal */}
-      {viewRequest && (
-        <Modal title="Order Details & Receipt" onClose={() => setViewRequest(null)}>
-          <div className="detail-list">
-            <p><span>Book Title</span><strong>{viewRequest.title}</strong></p>
-            <p><span>Author</span>{viewRequest.author || "-"}</p>
-            {viewRequest.isbn && <p><span>ISBN</span>{viewRequest.isbn}</p>}
-            <p>
-              <span>Order Type</span>
-              <strong>
-                {viewRequest.digitalPlan === "lifetime" || viewRequest.reason?.toLowerCase().includes("lifetime")
-                  ? "Lifetime Ownership (Purchase)"
-                  : `${viewRequest.digitalPlan?.toUpperCase() || "Digital"} Rental`}
-              </strong>
-            </p>
-            <p><span>Order Date</span><span>{formatDate(viewRequest.createdAt)}</span></p>
-            <p>
-              <span>Validity</span>
-              <span>
-                {viewRequest.digitalPlan === "lifetime" || viewRequest.reason?.toLowerCase().includes("lifetime")
-                  ? "Lifetime Access (No Expiry)"
-                  : formatDate(viewRequest.neededUntil)}
-              </span>
-            </p>
-            <p><span>Payment Details</span><span>{viewRequest.reason || "Completed"}</span></p>
-            <p><span>Status</span>{statusBadge(viewRequest)}</p>
-          </div>
-          <div className="modal-actions">
-            <button className="btn btn-soft" onClick={() => setViewRequest(null)}>Close</button>
-          </div>
-        </Modal>
       )}
     </>
   );
