@@ -7,7 +7,7 @@ import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
 
 export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
-  const { user } = useAuth();
+  const { user, updateUser, refreshUser } = useAuth();
   const toast = useToast();
 
   const bookId = initial.bookId || "";
@@ -39,6 +39,7 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
           const shelf = shelfRes.data?.digitalShelf || [];
           if (shelfRes.data?.credits !== undefined) {
             setUserCredits(shelfRes.data.credits);
+            updateUser({ credits: shelfRes.data.credits });
           }
 
           const existing = shelf.find((item) => String(item.book?._id || item.book) === String(bookId));
@@ -64,7 +65,7 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
     return () => {
       cancelled = true;
     };
-  }, [bookId, user]);
+  }, [bookId, updateUser]);
 
   const plans = [
     { id: "day", title: "1 Day Pass", duration: "24 Hours Access", credits: 10, inr: book?.rentalPlans?.day?.inr ?? 20 },
@@ -109,11 +110,18 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
 
       setProcessing(true);
       try {
-        await api.post(`/books/${bookId}/digital-access`, {
+        const res = await api.post(`/books/${bookId}/digital-access`, {
           plan: selectedPlan,
           paymentMode: "credits",
           extend: isExtend,
         });
+
+        if (res.data?.remainingCredits !== undefined) {
+          setUserCredits(res.data.remainingCredits);
+          updateUser({ credits: res.data.remainingCredits });
+        } else {
+          await refreshUser();
+        }
 
         toast.success(
           isExtend
@@ -178,6 +186,7 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
               extend: isExtend,
             });
 
+            await refreshUser();
             toast.success(
               isExtend
                 ? `Payment verified! Rental for "${book?.title || "Book"}" extended.`
@@ -267,39 +276,78 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
                   display: "flex",
                   gap: 14,
                   alignItems: "center",
+                  justifyContent: "space-between",
                   padding: "12px",
                   borderRadius: "12px",
                   background: "var(--soft-2)",
+                  border: "1px solid var(--border)",
                 }}
               >
+                <div style={{ display: "flex", gap: 14, alignItems: "center", minWidth: 0 }}>
+                  <div
+                    style={{
+                      width: 48,
+                      height: 64,
+                      borderRadius: 6,
+                      overflow: "hidden",
+                      flexShrink: 0,
+                      background: "var(--primary-gradient)",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      color: "#fff",
+                      fontWeight: 800,
+                    }}
+                  >
+                    {book.coverImage ? (
+                      <img
+                        src={`${SERVER_URL}${book.coverImage}`}
+                        alt=""
+                        style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                      />
+                    ) : (
+                      book.title?.charAt(0).toUpperCase()
+                    )}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <h4 style={{ margin: "0 0 2px 0", fontSize: "1rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {book.title}
+                    </h4>
+                    <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>by {book.author}</span>
+                  </div>
+                </div>
+
+                {/* Live Available Credits Badge inside Modal */}
                 <div
                   style={{
-                    width: 48,
-                    height: 64,
-                    borderRadius: 6,
-                    overflow: "hidden",
                     flexShrink: 0,
-                    background: "var(--primary-gradient)",
-                    display: "flex",
+                    padding: "6px 12px",
+                    borderRadius: "999px",
+                    background: "var(--soft)",
+                    border: "1px solid var(--border)",
+                    display: "inline-flex",
                     alignItems: "center",
-                    justifyContent: "center",
-                    color: "#fff",
+                    gap: 6,
+                    fontSize: "0.78rem",
                     fontWeight: 800,
+                    color: "var(--text)",
                   }}
                 >
-                  {book.coverImage ? (
-                    <img
-                      src={`${SERVER_URL}${book.coverImage}`}
-                      alt=""
-                      style={{ width: "100%", height: "100%", objectFit: "cover" }}
-                    />
-                  ) : (
-                    book.title?.charAt(0).toUpperCase()
-                  )}
-                </div>
-                <div>
-                  <h4 style={{ margin: "0 0 2px 0", fontSize: "1rem" }}>{book.title}</h4>
-                  <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>by {book.author}</span>
+                  <svg
+                    width="14"
+                    height="14"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="#f59e0b"
+                    strokeWidth="2.2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  >
+                    <circle cx="12" cy="12" r="9" />
+                    <path d="M12 7v10" />
+                    <path d="M15 9.5a2.5 2.5 0 0 0-5 0c0 4 5 1.5 5 5a2.5 2.5 0 0 1-5 0" />
+                  </svg>
+                  <span>{userCredits} Credits</span>
                 </div>
               </div>
             )}
@@ -394,7 +442,7 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
                 >
                   <div style={{ fontWeight: 800, fontSize: "0.88rem" }}>Pay with Credits</div>
                   <div style={{ fontSize: "0.76rem", color: "var(--muted)", marginTop: 4 }}>
-                    Cost: <strong>{currentPlan.credits} Credits</strong> (Balance: {userCredits})
+                    Cost: <strong>{currentPlan.credits} Credits</strong> (Current: <strong>{userCredits}</strong>)
                   </div>
                 </div>
               </div>
@@ -439,8 +487,8 @@ export default function RequestFormModal({ initial = {}, onClose, onSaved }) {
                     ? `Pay ₹${currentPlan.inr} & Extend`
                     : `Pay ₹${currentPlan.inr} via Razorpay`
                   : isExtend
-                  ? `Extend with ${currentPlan.credits} Credits`
-                  : `Unlock with ${currentPlan.credits} Credits`}
+                  ? `Extend with ${currentPlan.credits} Credits (Current: ${userCredits})`
+                  : `Unlock with ${currentPlan.credits} Credits (Current: ${userCredits})`}
               </button>
             </div>
           </div>

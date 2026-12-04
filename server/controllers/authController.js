@@ -19,6 +19,7 @@ const publicUser = (user) => ({
   email: user.email,
   role: user.role,
   avatar: user.avatar,
+  credits: user.credits ?? 100,
   membership: {
     tier: user.membership?.tier || "free",
     expiresAt: user.membership?.expiresAt || null,
@@ -35,7 +36,6 @@ const cookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 din, JWT jitna
 };
 
-// POST /api/auth/register
 // POST /api/auth/register
 export const register = async (req, res) => {
   try {
@@ -96,7 +96,7 @@ export const login = async (req, res) => {
 export const me = async (req, res) => {
   try {
     const user = await User.findById(req.user.id).select(
-      "name email role avatar membership"
+      "name email role avatar credits membership"
     );
     if (!user) return res.status(401).json({ message: "User not found" });
     res.json({ user: publicUser(user) });
@@ -216,7 +216,6 @@ export const resetPassword = async (req, res) => {
 };
 
 // GET /api/auth/google/callback
-// GET /api/auth/google/callback
 export const googleCallback = (req, res) => {
   const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
 
@@ -233,7 +232,6 @@ export const googleCallback = (req, res) => {
         ? `${clientUrl}/librarian`
         : `${clientUrl}/purchaser`;
 
-    // 200 OK HTML Bridge: Prevents Chrome ERR_INVALID_REDIRECT & gives instant smooth transition
     res.setHeader("Content-Type", "text/html");
     return res.send(`
       <!DOCTYPE html>

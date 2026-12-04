@@ -54,10 +54,13 @@ export default function PurchaserHome() {
     } finally {
       setLoading(false);
     }
-  }, [user, toast]);
+  }, [user?.credits, toast]);
 
   useEffect(() => {
     loadDashboard();
+    const handleQuotaUpdate = () => loadDashboard();
+    window.addEventListener("quota-updated", handleQuotaUpdate);
+    return () => window.removeEventListener("quota-updated", handleQuotaUpdate);
   }, [loadDashboard]);
 
   return (
@@ -80,7 +83,7 @@ export default function PurchaserHome() {
               Browse the store, rent or buy e-books, and manage your active digital passes.
             </p>
           </div>
-                 <button
+          <button
             type="button"
             onClick={() => setShowUpgradeModal(true)}
             style={{
@@ -109,7 +112,6 @@ export default function PurchaserHome() {
             onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--primary)")}
             onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
           >
-            {/* Clean Star Badge SVG */}
             <svg
               width="14"
               height="14"
@@ -129,7 +131,9 @@ export default function PurchaserHome() {
 
             <span>{tier.badge} Pass</span>
             <span style={{ color: "var(--muted)", opacity: 0.6 }}>•</span>
-            <span style={{ color: "var(--muted)" }}>{userCredits} Credits Available</span>
+            <span style={{ color: tier.tier === "free" ? "var(--muted)" : "#ffffff" }}>
+              {userCredits} Credits Available
+            </span>
           </button>
         </div>
 
@@ -270,15 +274,15 @@ export default function PurchaserHome() {
                 <span style={{ fontSize: "0.8rem", color: "var(--muted)", marginBottom: 8, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                   by {b.author}
                 </span>
-               <div style={{ marginTop: "auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-  <div>
-    <span style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--text)" }}>₹{b.price}</span>
-    <span style={{ fontSize: "0.72rem", color: "var(--muted)", marginLeft: 4 }}>Lifetime</span>
-  </div>
-  <span style={{ fontSize: "0.74rem", color: "var(--primary)", fontWeight: 700 }}>
-    Rent from ₹{b.rentalPlans?.day?.inr || 20}
-  </span>
-</div>
+                <div style={{ marginTop: "auto", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div>
+                    <span style={{ fontSize: "0.9rem", fontWeight: 800, color: "var(--text)" }}>₹{b.price}</span>
+                    <span style={{ fontSize: "0.72rem", color: "var(--muted)", marginLeft: 4 }}>Lifetime</span>
+                  </div>
+                  <span style={{ fontSize: "0.74rem", color: "var(--primary)", fontWeight: 700 }}>
+                    Rent from ₹{b.rentalPlans?.day?.inr || 20}
+                  </span>
+                </div>
               </div>
             ))}
           </div>

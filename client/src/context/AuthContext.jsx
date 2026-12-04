@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState } from "rea
 import api from "../api/axios";
 
 const AuthContext = createContext(null);
-const VALID_ROLES = ["librarian", "purchaser","editor"];
+const VALID_ROLES = ["librarian", "purchaser", "editor"];
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -28,14 +28,13 @@ export function AuthProvider({ children }) {
     const { data } = await api.post("/auth/register", { name, email, password, role });
     return data;
   };
-  
 
-  // Profile page naam/photo badalne ke baad topbar update karne ke liye
+  // Profile page naam/photo/credits badalne ke baad topbar update karne ke liye
   const updateUser = useCallback((changes) => {
     setUser((u) => (u ? { ...u, ...changes } : u));
   }, []);
 
-  // Server se latest user (plan badalne ke baad logout kiye bina)
+  // Server se latest user (plan ya credits badalne ke baad logout kiye bina)
   const refreshUser = useCallback(async () => {
     try {
       const { data } = await api.get("/auth/me");
@@ -62,6 +61,14 @@ export function AuthProvider({ children }) {
   }, []);
 
   const isAuthenticated = !!user && VALID_ROLES.includes(user.role);
+
+  useEffect(() => {
+    const onQuotaUpdated = () => {
+      if (isAuthenticated) refreshUser();
+    };
+    window.addEventListener("quota-updated", onQuotaUpdated);
+    return () => window.removeEventListener("quota-updated", onQuotaUpdated);
+  }, [isAuthenticated, refreshUser]);
 
   return (
     <AuthContext.Provider
