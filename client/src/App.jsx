@@ -48,7 +48,9 @@ export default function App() {
     <Routes>
       <Route path="/" element={<RootRedirect />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/register" element={<Register />} />
+      <Route path="/register/reader" element={<Register roleType="purchaser" />} />
+      <Route path="/register/author" element={<Register roleType="editor" />} />
+      <Route path="/register" element={<Navigate to="/register/reader" replace />} />
       <Route path="/forgot-password" element={<ForgotPassword />} />
       <Route path="/delete-account-confirm" element={<DeleteAccountConfirm />} />
 

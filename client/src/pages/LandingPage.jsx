@@ -93,7 +93,6 @@ function BookJacketArt({ book, index = 0, compact = false }) {
           </div>
         )}
 
-        {/* Subtle book spine crease overlay */}
         <div
           style={{
             position: "absolute",
@@ -122,7 +121,6 @@ function BookJacketArt({ book, index = 0, compact = false }) {
         boxSizing: "border-box",
       }}
     >
-      {/* Left Spine Crease */}
       <div
         style={{
           position: "absolute",
@@ -136,7 +134,6 @@ function BookJacketArt({ book, index = 0, compact = false }) {
         }}
       />
 
-      {/* Top Edition Mark */}
       <div
         style={{
           display: "flex",
@@ -153,7 +150,6 @@ function BookJacketArt({ book, index = 0, compact = false }) {
         <span>No. 0{index + 1}</span>
       </div>
 
-      {/* Classic Editorial Center Band */}
       <div
         style={{
           background: palette.band,
@@ -193,7 +189,6 @@ function BookJacketArt({ book, index = 0, compact = false }) {
         </div>
       </div>
 
-      {/* Bottom Press Colophon */}
       <div
         style={{
           display: "flex",
@@ -356,9 +351,9 @@ export default function LandingPage() {
                 Sign In
               </Link>
               <Link
-                to="/register"
+                to="/register/reader"
                 style={{
-                  padding: "7px 16px",
+                  padding: "7px 14px",
                   borderRadius: 8,
                   background: "var(--primary)",
                   color: "#ffffff",
@@ -367,7 +362,21 @@ export default function LandingPage() {
                   textDecoration: "none",
                 }}
               >
-                Create Account
+                Reader Sign Up
+              </Link>
+              <Link
+                to="/register/author"
+                style={{
+                  padding: "7px 14px",
+                  borderRadius: 8,
+                  border: "1px solid var(--primary)",
+                  color: "var(--primary)",
+                  fontSize: "0.84rem",
+                  fontWeight: 600,
+                  textDecoration: "none",
+                }}
+              >
+                Author Sign Up
               </Link>
             </div>
           </nav>
@@ -431,7 +440,7 @@ export default function LandingPage() {
             >
               ReadHub pairs a calm, distraction-free reader with an open publishing studio.
               Browse live titles below, pick a Free, Premium, or Ultimate membership plan, and
-              start with 100 free starter credits when you sign up.
+              start with 100 free starter credits when you join as a Reader.
             </p>
 
             <div style={{ display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
@@ -703,7 +712,7 @@ export default function LandingPage() {
         )}
       </section>
 
-      {/* ── Store Membership Plans (Free / Premium / Ultimate) + Sign Up / Sign In ── */}
+      {/* ── Store Membership Plans + Profile Choice Sign Up ── */}
       <section
         id="membership-plans"
         ref={membershipSectionRef}
@@ -722,7 +731,7 @@ export default function LandingPage() {
             alignItems: "start",
           }}
         >
-          {/* Left: Selected Plan Perks, Selected Book Notice, & Sign Up / Sign In */}
+          {/* Left: Selected Plan Perks, Selected Book Notice, & Profile Redirect Box */}
           <div>
             <div
               style={{
@@ -757,7 +766,6 @@ export default function LandingPage() {
                 : "Every new Reader account starts Free with 100 Starter Credits. Upgrade anytime inside your dashboard to unlock 20%–35% discounts, bonus credits, and extended passes."}
             </p>
 
-            {/* Selected Book Pill */}
             {selectedBook && (
               <div
                 style={{
@@ -826,7 +834,7 @@ export default function LandingPage() {
               </ul>
             </div>
 
-            {/* Embedded Sign Up / Sign In Box */}
+            {/* Embedded Profile Choice: Select Profile on Landing & Redirect Directly */}
             <div
               style={{
                 padding: "20px",
@@ -836,37 +844,61 @@ export default function LandingPage() {
               }}
             >
               <div style={{ fontWeight: 700, fontSize: "0.95rem", marginBottom: 4 }}>
-                Ready to Start Reading or Publishing?
+                Select Your Profile to Get Started
               </div>
-              <p style={{ margin: "0 0 16px", fontSize: "0.84rem", color: "var(--muted)" }}>
-                Sign up for free (includes 100 Starter Credits for Readers) or sign in to continue.
+              <p style={{ margin: "0 0 14px", fontSize: "0.84rem", color: "var(--muted)" }}>
+                Choose whether you want to join as a Reader or an Author—you will be redirected directly to that signup page.
               </p>
 
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginBottom: 12 }}>
                 <Link
-                  to="/register"
+                  to="/register/reader"
                   style={{
-                    padding: "10px 20px",
-                    borderRadius: 8,
+                    padding: "12px 14px",
+                    borderRadius: 10,
                     background: "var(--primary)",
                     color: "#ffffff",
-                    fontWeight: 700,
-                    fontSize: "0.88rem",
                     textDecoration: "none",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 2,
                   }}
                 >
-                  Sign Up Free →
+                  <span style={{ fontWeight: 800, fontSize: "0.9rem" }}>Sign Up as Reader →</span>
+                  <span style={{ fontSize: "0.75rem", opacity: 0.9 }}>100 Starter Credits · Read &amp; Rent</span>
                 </Link>
+
+                <Link
+                  to="/register/author"
+                  style={{
+                    padding: "12px 14px",
+                    borderRadius: 10,
+                    border: "1px solid var(--primary)",
+                    background: "var(--soft)",
+                    color: "var(--text)",
+                    textDecoration: "none",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 2,
+                  }}
+                >
+                  <span style={{ fontWeight: 800, fontSize: "0.9rem", color: "var(--primary)" }}>Sign Up as Author →</span>
+                  <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}>Write, Theme &amp; Publish Books</span>
+                </Link>
+              </div>
+
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+                <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>Already have a ReadHub account?</span>
                 <Link
                   to="/login"
                   style={{
-                    padding: "10px 18px",
+                    padding: "7px 16px",
                     borderRadius: 8,
                     border: "1px solid var(--border)",
                     background: "transparent",
                     color: "var(--text)",
                     fontWeight: 600,
-                    fontSize: "0.88rem",
+                    fontSize: "0.84rem",
                     textDecoration: "none",
                   }}
                 >
@@ -970,8 +1002,11 @@ export default function LandingPage() {
             <Link to="/login" style={{ color: "var(--text)", textDecoration: "none", fontWeight: 600 }}>
               Sign In
             </Link>
-            <Link to="/register" style={{ color: "var(--primary)", textDecoration: "none", fontWeight: 600 }}>
-              Create Account
+            <Link to="/register/reader" style={{ color: "var(--primary)", textDecoration: "none", fontWeight: 600 }}>
+              Reader Sign Up
+            </Link>
+            <Link to="/register/author" style={{ color: "var(--primary)", textDecoration: "none", fontWeight: 600 }}>
+              Author Sign Up
             </Link>
           </div>
         </div>

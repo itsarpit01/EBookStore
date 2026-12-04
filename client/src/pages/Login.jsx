@@ -155,7 +155,9 @@ export default function Login() {
         </button>
 
         <p className="switch">
-          New to ReadHub? <Link to="/register">Create an account</Link>
+          New to ReadHub? Sign up as{" "}
+          <Link to="/register/reader">Reader</Link> or{" "}
+          <Link to="/register/author">Author</Link>
         </p>
       </form>
     </AuthLayout>

@@ -7,14 +7,17 @@ import { registerFormSchema } from "../schemas/authSchema";
 import AuthLayout from "../components/AuthLayout";
 import PasswordInput from "../components/PasswordInput";
 
-export default function Register() {
+export default function Register({ roleType = "purchaser" }) {
   const { register } = useAuth();
   const toast = useToast();
   const navigate = useNavigate();
+
+  const fixedRole = roleType === "editor" ? "editor" : "purchaser";
+  const isAuthor = fixedRole === "editor";
+
   const [form, setForm] = useState({
     name: "",
     email: "",
-    role: "purchaser", // Default Reader
     password: "",
     confirmPassword: "",
   });
@@ -27,15 +30,11 @@ export default function Register() {
     setErrors((er) => ({ ...er, [e.target.name]: undefined }));
   };
 
-  const handleRoleSelect = (selectedRole) => {
-    setForm((f) => ({ ...f, role: selectedRole }));
-  };
-
   const handleSubmit = async (e) => {
     e.preventDefault();
     setError("");
 
-    const parsed = registerFormSchema.safeParse(form);
+    const parsed = registerFormSchema.safeParse({ ...form, role: fixedRole });
     if (!parsed.success) {
       const fe = {};
       parsed.error.issues.forEach((i) => {
@@ -47,8 +46,12 @@ export default function Register() {
 
     setLoading(true);
     try {
-      await register(parsed.data.name, parsed.data.email, parsed.data.password, form.role);
-      toast.success("Account created successfully! Please sign in.");
+      await register(parsed.data.name, parsed.data.email, parsed.data.password, fixedRole);
+      toast.success(
+        isAuthor
+          ? "Author account created successfully! Please sign in."
+          : "Reader account created successfully! Please sign in."
+      );
       navigate("/login", { replace: true });
     } catch (err) {
       const fe = getFieldErrors(err);
@@ -62,87 +65,41 @@ export default function Register() {
   return (
     <AuthLayout>
       <form onSubmit={handleSubmit} noValidate>
+        <div
+          style={{
+            display: "inline-block",
+            fontSize: "0.72rem",
+            fontWeight: 800,
+            letterSpacing: "0.08em",
+            textTransform: "uppercase",
+            padding: "4px 10px",
+            borderRadius: 999,
+            background: isAuthor ? "rgba(56, 189, 248, 0.14)" : "rgba(16, 185, 129, 0.14)",
+            color: isAuthor ? "#0284c7" : "#059669",
+            marginBottom: 10,
+          }}
+        >
+          {isAuthor ? "Author & Publishing Studio" : "Reader Account · 100 Starter Credits"}
+        </div>
+
         <h2 style={{ fontSize: "1.75rem", fontWeight: 800, marginBottom: 4, color: "var(--text)" }}>
-          Create account
+          {isAuthor ? "Create Author Account" : "Create Reader Account"}
         </h2>
         <p className="sub" style={{ color: "var(--muted)", marginBottom: 20 }}>
-          Join ReadHub digital bookstore in under a minute.
+          {isAuthor
+            ? "Write, customize reader themes, and publish e-books on ReadHub."
+            : "Join ReadHub to rent, buy, and read digital e-books."}
         </p>
 
         {error && <div className="alert-error">{error}</div>}
 
-        {/* ── High-Contrast Role Selector: Reader vs Author / Editor ── */}
-        <div style={{ marginBottom: 20 }}>
-          <label style={{ fontSize: "12px", fontWeight: 700, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.05em", display: "block", marginBottom: 8 }}>
-            I want to join as:
-          </label>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
-            {/* Reader Card */}
-            <button
-              type="button"
-              onClick={() => handleRoleSelect("purchaser")}
-              style={{
-                padding: "12px 14px",
-                borderRadius: 12,
-                border: form.role === "purchaser" ? "2px solid #C8FF3D" : "1px solid var(--border)",
-                background: form.role === "purchaser" ? "rgba(200, 255, 61, 0.12)" : "var(--soft-2)",
-                color: form.role === "purchaser" ? "var(--text)" : "var(--muted)",
-                fontWeight: 700,
-                fontSize: "13px",
-                cursor: "pointer",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 4,
-                transition: "all 0.15s ease",
-                boxShadow: form.role === "purchaser" ? "0 0 14px rgba(200, 255, 61, 0.25)" : "none",
-              }}
-            >
-              <span style={{ fontSize: "20px" }}>📖</span>
-              <span style={{ fontWeight: 800, color: form.role === "purchaser" ? "var(--text)" : "inherit" }}>
-                Reader
-              </span>
-              <span style={{ fontSize: "11px", fontWeight: 500, opacity: 0.8 }}>Read & Rent Books</span>
-            </button>
-
-            {/* Author / Editor Card */}
-            <button
-              type="button"
-              onClick={() => handleRoleSelect("editor")}
-              style={{
-                padding: "12px 14px",
-                borderRadius: 12,
-                border: form.role === "editor" ? "2px solid #C8FF3D" : "1px solid var(--border)",
-                background: form.role === "editor" ? "rgba(200, 255, 61, 0.12)" : "var(--soft-2)",
-                color: form.role === "editor" ? "var(--text)" : "var(--muted)",
-                fontWeight: 700,
-                fontSize: "13px",
-                cursor: "pointer",
-                display: "flex",
-                flexDirection: "column",
-                alignItems: "center",
-                gap: 4,
-                transition: "all 0.15s ease",
-                boxShadow: form.role === "editor" ? "0 0 14px rgba(200, 255, 61, 0.25)" : "none",
-              }}
-            >
-              <span style={{ fontSize: "20px" }}>✍️</span>
-              <span style={{ fontWeight: 800, color: form.role === "editor" ? "var(--text)" : "inherit" }}>
-                Author / Editor
-              </span>
-              <span style={{ fontSize: "11px", fontWeight: 500, opacity: 0.8 }}>Write & Publish</span>
-            </button>
-          </div>
-        </div>
-
-        {/* ── Full Name Field ── */}
         <div className="field">
-          <label htmlFor="name">Full name</label>
+          <label htmlFor="name">{isAuthor ? "Author / Pen Name" : "Full name"}</label>
           <input
             id="name"
             name="name"
             type="text"
-            placeholder="e.g. Jane Doe"
+            placeholder={isAuthor ? "e.g. Jane Doe" : "e.g. Arpit Thakur"}
             value={form.name}
             onChange={handleChange}
             autoComplete="name"
@@ -151,14 +108,13 @@ export default function Register() {
           {errors.name && <span className="error-text">{errors.name}</span>}
         </div>
 
-        {/* ── Email Field ── */}
         <div className="field">
           <label htmlFor="email">Email address</label>
           <input
             id="email"
             name="email"
             type="email"
-            placeholder="jane@example.com"
+            placeholder="you@example.com"
             value={form.email}
             onChange={handleChange}
             autoComplete="email"
@@ -167,7 +123,6 @@ export default function Register() {
           {errors.email && <span className="error-text">{errors.email}</span>}
         </div>
 
-        {/* ── Password Field (Fixed Label & Container) ── */}
         <div className="field">
           <label htmlFor="password">Password</label>
           <PasswordInput
@@ -179,11 +134,10 @@ export default function Register() {
             autoComplete="new-password"
             required
           />
-          <span className="hint">At least 8 chars with uppercase, lowercase, number & symbol</span>
+          <span className="hint">At least 8 chars with uppercase, lowercase, number &amp; symbol</span>
           {errors.password && <span className="error-text">{errors.password}</span>}
         </div>
 
-        {/* ── Confirm Password Field (Fixed Label & Container) ── */}
         <div className="field">
           <label htmlFor="confirmPassword">Confirm password</label>
           <PasswordInput
@@ -198,8 +152,6 @@ export default function Register() {
           {errors.confirmPassword && <span className="error-text">{errors.confirmPassword}</span>}
         </div>
 
-        {/* ── Submit Button ── */}
-               {/* ── Submit Button ── */}
         <button
           type="submit"
           className="btn btn-neon btn-block"
@@ -208,13 +160,34 @@ export default function Register() {
         >
           {loading
             ? "Creating account..."
-            : form.role === "editor"
+            : isAuthor
             ? "Create Author Account"
             : "Create Reader Account"}
         </button>
 
         <p className="foot" style={{ textAlign: "center", marginTop: 16, fontSize: "14px", color: "var(--muted)" }}>
-          Already have an account? <Link to="/login" style={{ color: "#C8FF3D", fontWeight: 700 }}>Sign in</Link>
+          Already have an account?{" "}
+          <Link to="/login" style={{ color: "var(--primary)", fontWeight: 700 }}>
+            Sign in
+          </Link>
+        </p>
+
+        <p style={{ textAlign: "center", marginTop: 8, fontSize: "13px", color: "var(--muted)" }}>
+          {isAuthor ? (
+            <>
+              Want to read books instead?{" "}
+              <Link to="/register/reader" style={{ color: "var(--text)", fontWeight: 600, textDecoration: "underline" }}>
+                Sign up as Reader
+              </Link>
+            </>
+          ) : (
+            <>
+              Want to publish your books?{" "}
+              <Link to="/register/author" style={{ color: "var(--text)", fontWeight: 600, textDecoration: "underline" }}>
+                Sign up as Author
+              </Link>
+            </>
+          )}
         </p>
       </form>
     </AuthLayout>
