@@ -8,7 +8,6 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
-  // App khulte hi: cookie valid hai to user mil jata hai
   useEffect(() => {
     api
       .get("/auth/me")
@@ -23,18 +22,15 @@ export function AuthProvider({ children }) {
     return data.user;
   };
 
-  // role nahi bhejte: backend hamesha purchaser banata hai
   const register = async (name, email, password, role = "purchaser") => {
     const { data } = await api.post("/auth/register", { name, email, password, role });
     return data;
   };
 
-  // Profile page naam/photo/credits badalne ke baad topbar update karne ke liye
   const updateUser = useCallback((changes) => {
     setUser((u) => (u ? { ...u, ...changes } : u));
   }, []);
 
-  // Server se latest user (plan ya credits badalne ke baad logout kiye bina)
   const refreshUser = useCallback(async () => {
     try {
       const { data } = await api.get("/auth/me");
@@ -45,13 +41,14 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
-  const logout = useCallback(async () => {
+  const logout = useCallback(async (onAfterClear) => {
     try {
       await api.post("/auth/logout");
     } catch {
       // server na mile tab bhi local state saaf
     }
     setUser(null);
+    if (typeof onAfterClear === "function") onAfterClear();
   }, []);
 
   useEffect(() => {

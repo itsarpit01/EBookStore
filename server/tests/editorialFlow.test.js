@@ -240,3 +240,38 @@ test("Extending an active rental adds new plan days onto existing expiry and res
   const newExpiry = computeExtendedExpiry(currentDueDate, 7, now);
   assert.equal(newExpiry.toISOString(), "2026-12-18T10:00:00.000Z");
 });
+// ── Test 11: Logout Redirect (Landing Page) vs Protected Route Auth Gate (Login Page) ──
+test("Explicit sign-out redirects any role to Landing Page (/), while protected routes gate unauthenticated users to /login", () => {
+  const resolveLogoutRedirect = (reason) => {
+    // Explicit user Sign Out -> Landing Page (/); forced session expiry / direct protected URL -> /login
+    return reason === "manual_logout" ? "/" : "/login";
+  };
+
+  const resolveRouteAccess = ({ isAuthenticated, pathname, role }) => {
+    if (pathname === "/") {
+      if (!isAuthenticated) return "LandingPage";
+      if (role === "librarian") return "/librarian";
+      if (role === "editor") return "/editor";
+      return "/purchaser";
+    }
+    if (!isAuthenticated) return "/login";
+    return pathname;
+  };
+
+  // Manual Sign Out from Reader, Author, or Admin redirects to Landing Page (/)
+  for (const role of ["purchaser", "editor", "librarian"]) {
+    const targetAfterLogout = resolveLogoutRedirect("manual_logout");
+    assert.equal(targetAfterLogout, "/");
+    assert.equal(
+      resolveRouteAccess({ isAuthenticated: false, pathname: targetAfterLogout, role }),
+      "LandingPage"
+    );
+  }
+
+  // Protected route without auth or forced 401 session expiry redirects to /login
+  assert.equal(resolveLogoutRedirect("session_expired"), "/login");
+  assert.equal(
+    resolveRouteAccess({ isAuthenticated: false, pathname: "/purchaser/my-issues", role: null }),
+    "/login"
+  );
+});

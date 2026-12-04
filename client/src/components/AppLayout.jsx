@@ -145,15 +145,13 @@ export default function AppLayout() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [dropdownOpen]);
 
-  const handleLogout = async () => {
+    const handleLogout = async () => {
     setConfirmLogout(false);
     setDropdownOpen(false);
     setOpen(false);
-    await logout();
     toast.info("Logged out successfully");
-    navigate("/login", { replace: true });
+    await logout(() => navigate("/", { replace: true }));
   };
-
   return (
     <div className="app">
       <div className={`overlay ${open ? "show" : ""}`} onClick={() => setOpen(false)} />

@@ -13,6 +13,22 @@ const BOOK_JACKETS = [
   { bg: "#3f2e21", band: "#faf4ec", bandText: "#261a11", accent: "#f59e0b", text: "#f5ebe0" },
 ];
 
+const READER_TASKS = [
+  "Browse & search all published e-books across categories",
+  "Rent books flexibly (1 Day, 1 Week, 1 Year) or buy Lifetime access",
+  "Pay via Store Credits (100 free starter credits) or Razorpay UPI/Cards",
+  "Read in-browser with author-curated themes & saved progress",
+  "Get 2-day rental expiry emails with 1-click Extend or Early Return (+5 Credits)",
+];
+
+const AUTHOR_TASKS = [
+  "Write & organize multi-chapter manuscripts with a rich-text editor",
+  "Upload custom book covers and manage category & lifetime pricing",
+  "Customize Reader Theme (Light, Dark, or Custom colors) with live preview",
+  "Submit books for admin approval & update published editions anytime",
+  "Track Day / Week / Month reader analytics (Active Readers & Pages Read)",
+];
+
 function BookJacketArt({ book, index = 0, compact = false }) {
   const coverUrl = getImageUrl(book?.coverImage);
   const palette = BOOK_JACKETS[index % BOOK_JACKETS.length];
@@ -223,6 +239,7 @@ export default function LandingPage() {
 
   const booksSectionRef = useRef(null);
   const membershipSectionRef = useRef(null);
+  const profilesSectionRef = useRef(null);
 
   useEffect(() => {
     const fetchShowcase = async () => {
@@ -333,6 +350,21 @@ export default function LandingPage() {
               }}
             >
               Membership
+            </button>
+            <button
+              type="button"
+              onClick={() => scrollToSection(profilesSectionRef)}
+              style={{
+                background: "none",
+                border: "none",
+                color: "var(--muted)",
+                fontSize: "0.88rem",
+                fontWeight: 600,
+                cursor: "pointer",
+                padding: 0,
+              }}
+            >
+              Get Started
             </button>
 
             <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -712,14 +744,15 @@ export default function LandingPage() {
         )}
       </section>
 
-      {/* ── Store Membership Plans + Profile Choice Sign Up ── */}
+      {/* ── Store Membership Plans (Free / Premium / Ultimate) ── */}
       <section
         id="membership-plans"
         ref={membershipSectionRef}
         style={{
           maxWidth: 1140,
           margin: "0 auto",
-          padding: "56px 24px 72px",
+          padding: "56px 24px",
+          borderBottom: "1px solid var(--border)",
           scrollMarginTop: 72,
         }}
       >
@@ -731,7 +764,7 @@ export default function LandingPage() {
             alignItems: "start",
           }}
         >
-          {/* Left: Selected Plan Perks, Selected Book Notice, & Profile Redirect Box */}
+          {/* Left: Selected Plan Perks */}
           <div>
             <div
               style={{
@@ -800,10 +833,8 @@ export default function LandingPage() {
               </div>
             )}
 
-            {/* Live Perks Breakdown of Selected Membership Plan */}
             <div
               style={{
-                marginBottom: 20,
                 padding: "16px 18px",
                 borderRadius: 10,
                 border: "1px solid var(--border)",
@@ -832,79 +863,6 @@ export default function LandingPage() {
                   </li>
                 ))}
               </ul>
-            </div>
-
-            {/* Embedded Profile Choice: Select Profile on Landing & Redirect Directly */}
-            <div
-              style={{
-                padding: "20px",
-                borderRadius: 12,
-                border: "1px solid var(--border)",
-                background: "var(--surface)",
-              }}
-            >
-              <div style={{ fontWeight: 700, fontSize: "0.95rem", marginBottom: 4 }}>
-                Select Your Profile to Get Started
-              </div>
-              <p style={{ margin: "0 0 14px", fontSize: "0.84rem", color: "var(--muted)" }}>
-                Choose whether you want to join as a Reader or an Author—you will be redirected directly to that signup page.
-              </p>
-
-              <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 10, marginBottom: 12 }}>
-                <Link
-                  to="/register/reader"
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: 10,
-                    background: "var(--primary)",
-                    color: "#ffffff",
-                    textDecoration: "none",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 2,
-                  }}
-                >
-                  <span style={{ fontWeight: 800, fontSize: "0.9rem" }}>Sign Up as Reader →</span>
-                  <span style={{ fontSize: "0.75rem", opacity: 0.9 }}>100 Starter Credits · Read &amp; Rent</span>
-                </Link>
-
-                <Link
-                  to="/register/author"
-                  style={{
-                    padding: "12px 14px",
-                    borderRadius: 10,
-                    border: "1px solid var(--primary)",
-                    background: "var(--soft)",
-                    color: "var(--text)",
-                    textDecoration: "none",
-                    display: "flex",
-                    flexDirection: "column",
-                    gap: 2,
-                  }}
-                >
-                  <span style={{ fontWeight: 800, fontSize: "0.9rem", color: "var(--primary)" }}>Sign Up as Author →</span>
-                  <span style={{ fontSize: "0.75rem", color: "var(--muted)" }}>Write, Theme &amp; Publish Books</span>
-                </Link>
-              </div>
-
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
-                <span style={{ fontSize: "0.82rem", color: "var(--muted)" }}>Already have a ReadHub account?</span>
-                <Link
-                  to="/login"
-                  style={{
-                    padding: "7px 16px",
-                    borderRadius: 8,
-                    border: "1px solid var(--border)",
-                    background: "transparent",
-                    color: "var(--text)",
-                    fontWeight: 600,
-                    fontSize: "0.84rem",
-                    textDecoration: "none",
-                  }}
-                >
-                  Sign In
-                </Link>
-              </div>
             </div>
           </div>
 
@@ -974,6 +932,231 @@ export default function LandingPage() {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* ── Two Distinct Role Boxes: Reader vs Author (What each can do + Direct Redirect) ── */}
+      <section
+        id="choose-profile"
+        ref={profilesSectionRef}
+        style={{
+          maxWidth: 1140,
+          margin: "0 auto",
+          padding: "56px 24px 72px",
+          scrollMarginTop: 72,
+        }}
+      >
+        <div style={{ marginBottom: 28 }}>
+          <div
+            style={{
+              fontSize: "0.74rem",
+              fontWeight: 700,
+              letterSpacing: "0.14em",
+              textTransform: "uppercase",
+              color: "var(--primary)",
+              marginBottom: 8,
+            }}
+          >
+            Choose Your Profile
+          </div>
+          <h2
+            style={{
+              fontFamily: "Georgia, 'Times New Roman', serif",
+              fontSize: "1.85rem",
+              fontWeight: 700,
+              margin: "0 0 6px",
+            }}
+          >
+            Pick how you want to use ReadHub
+          </h2>
+          <p style={{ margin: 0, color: "var(--muted)", fontSize: "0.94rem" }}>
+            Select Reader or Author below to open its dedicated registration page.
+          </p>
+        </div>
+
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(auto-fit, minmax(310px, 1fr))",
+            gap: 24,
+          }}
+        >
+          {/* Box 1: Reader Profile */}
+          <div
+            style={{
+              padding: "26px",
+              borderRadius: 14,
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              gap: 20,
+            }}
+          >
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                <span
+                  style={{
+                    fontSize: "0.72rem",
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.08em",
+                    padding: "4px 10px",
+                    borderRadius: 999,
+                    background: "rgba(14, 165, 233, 0.14)",
+                    color: "#0284c7",
+                  }}
+                >
+                  Reader Profile
+                </span>
+                <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "#10b981" }}>
+                  Includes 100 Free Credits
+                </span>
+              </div>
+
+              <h3 style={{ margin: "0 0 6px", fontSize: "1.3rem", fontWeight: 800 }}>
+                I want to Read &amp; Rent Books
+              </h3>
+              <p style={{ margin: "0 0 16px", fontSize: "0.86rem", color: "var(--muted)", lineHeight: 1.55 }}>
+                Built for readers who want instant digital access, flexible passes, and smart library tracking.
+              </p>
+
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+                {READER_TASKS.map((task, i) => (
+                  <li key={i} style={{ display: "flex", alignItems: "flex-start", gap: 9, fontSize: "0.86rem", lineHeight: 1.45 }}>
+                    <span style={{ color: "#10b981", display: "inline-flex", marginTop: 2, flexShrink: 0 }}>
+                      <CheckIcon size={15} />
+                    </span>
+                    <span>{task}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <Link
+              to="/register/reader"
+              style={{
+                display: "block",
+                textAlign: "center",
+                padding: "12px 18px",
+                borderRadius: 10,
+                background: "var(--primary)",
+                color: "#ffffff",
+                fontWeight: 800,
+                fontSize: "0.92rem",
+                textDecoration: "none",
+              }}
+            >
+              Sign Up as Reader →
+            </Link>
+          </div>
+
+          {/* Box 2: Author / Editor Profile */}
+          <div
+            style={{
+              padding: "26px",
+              borderRadius: 14,
+              border: "1px solid var(--border)",
+              background: "var(--surface)",
+              display: "flex",
+              flexDirection: "column",
+              justifyContent: "space-between",
+              gap: 20,
+            }}
+          >
+            <div>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10, marginBottom: 10 }}>
+                <span
+                  style={{
+                    fontSize: "0.72rem",
+                    fontWeight: 800,
+                    textTransform: "uppercase",
+                    letterSpacing: "0.08em",
+                    padding: "4px 10px",
+                    borderRadius: 999,
+                    background: "rgba(99, 102, 241, 0.14)",
+                    color: "#6366f1",
+                  }}
+                >
+                  Author / Publisher Profile
+                </span>
+                <span style={{ fontSize: "0.78rem", fontWeight: 700, color: "var(--muted)" }}>
+                  Free Publishing Studio
+                </span>
+              </div>
+
+              <h3 style={{ margin: "0 0 6px", fontSize: "1.3rem", fontWeight: 800 }}>
+                I want to Write &amp; Publish Books
+              </h3>
+              <p style={{ margin: "0 0 16px", fontSize: "0.86rem", color: "var(--muted)", lineHeight: 1.55 }}>
+                Built for authors who want full control over chapters, reader themes, pricing, and engagement analytics.
+              </p>
+
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10 }}>
+                {AUTHOR_TASKS.map((task, i) => (
+                  <li key={i} style={{ display: "flex", alignItems: "flex-start", gap: 9, fontSize: "0.86rem", lineHeight: 1.45 }}>
+                    <span style={{ color: "#38bdf8", display: "inline-flex", marginTop: 2, flexShrink: 0 }}>
+                      <CheckIcon size={15} />
+                    </span>
+                    <span>{task}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <Link
+              to="/register/author"
+              style={{
+                display: "block",
+                textAlign: "center",
+                padding: "12px 18px",
+                borderRadius: 10,
+                border: "1px solid var(--primary)",
+                background: "var(--soft)",
+                color: "var(--primary)",
+                fontWeight: 800,
+                fontSize: "0.92rem",
+                textDecoration: "none",
+              }}
+            >
+              Sign Up as Author →
+            </Link>
+          </div>
+        </div>
+
+        {/* Already Registered Sign In Strip */}
+        <div
+          style={{
+            marginTop: 20,
+            padding: "16px 22px",
+            borderRadius: 12,
+            border: "1px solid var(--border)",
+            background: "var(--surface)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            flexWrap: "wrap",
+            gap: 12,
+          }}
+        >
+          <span style={{ fontSize: "0.9rem", color: "var(--muted)" }}>
+            Already have a ReadHub Reader, Author, or Admin account?
+          </span>
+          <Link
+            to="/login"
+            style={{
+              padding: "8px 18px",
+              borderRadius: 8,
+              border: "1px solid var(--border)",
+              color: "var(--text)",
+              fontWeight: 700,
+              fontSize: "0.86rem",
+              textDecoration: "none",
+            }}
+          >
+            Sign In →
+          </Link>
         </div>
       </section>
 
