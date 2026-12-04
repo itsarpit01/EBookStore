@@ -7,6 +7,7 @@ const VALID_ROLES = ["librarian", "purchaser", "editor"];
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
 
   useEffect(() => {
     api
@@ -17,6 +18,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   const login = async (email, password) => {
+    setIsLoggingOut(false);
     const { data } = await api.post("/auth/login", { email, password });
     setUser(data.user);
     return data.user;
@@ -41,7 +43,12 @@ export function AuthProvider({ children }) {
     }
   }, []);
 
+  const clearLoggingOut = useCallback(() => {
+    setIsLoggingOut(false);
+  }, []);
+
   const logout = useCallback(async (onAfterClear) => {
+    setIsLoggingOut(true);
     try {
       await api.post("/auth/logout");
     } catch {
@@ -52,7 +59,10 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    const onForcedLogout = () => setUser(null);
+    const onForcedLogout = () => {
+      setIsLoggingOut(false);
+      setUser(null);
+    };
     window.addEventListener("auth:logout", onForcedLogout);
     return () => window.removeEventListener("auth:logout", onForcedLogout);
   }, []);
@@ -75,6 +85,8 @@ export function AuthProvider({ children }) {
         updateUser,
         refreshUser,
         loading,
+        isLoggingOut,
+        clearLoggingOut,
         isAuthenticated,
         login,
         register,

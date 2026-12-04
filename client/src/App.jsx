@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -35,7 +36,14 @@ import Wishlist from "./pages/Wishlist";
 import BookReader from "./pages/BookReader";
 
 function RootRedirect() {
-  const { isAuthenticated, user, loading } = useAuth();
+  const { isAuthenticated, user, loading, isLoggingOut, clearLoggingOut } = useAuth();
+
+  useEffect(() => {
+    if (!loading && !isAuthenticated && isLoggingOut) {
+      clearLoggingOut();
+    }
+  }, [loading, isAuthenticated, isLoggingOut, clearLoggingOut]);
+
   if (loading) return null;
   if (!isAuthenticated) return <LandingPage />;
   if (user.role === "librarian") return <Navigate to="/librarian" replace />;
