@@ -200,8 +200,8 @@ test("Public landing showcase exposes only published non-discontinued metadata w
   assert.equal("readerLogs" in showcase[0], false);
 });
 
-// ── Test 9: 2-Day Before Rental Expiry Reminder Eligibility ──
-test("2-day expiry reminder targets only non-lifetime active rentals in 24h-48h window once", () => {
+// ── Test 9: 2-Day Before Rental Expiry Reminder Eligibility (Excludes 1-Day & Lifetime) ──
+test("2-day expiry reminder targets only multi-day active rentals (week/year) in 24h-48h window once", () => {
   const now = new Date("2026-12-09T12:00:00Z");
   const windowStart = new Date(now.getTime() + 24 * 60 * 60 * 1000); // Dec 10 12:00
   const windowEnd = new Date(now.getTime() + 48 * 60 * 60 * 1000);   // Dec 11 12:00
@@ -212,19 +212,23 @@ test("2-day expiry reminder targets only non-lifetime active rentals in 24h-48h 
     { _id: "i3", status: "issued", digitalPlan: "lifetime", dueDate: new Date("2026-12-11T10:00:00Z"), twoDayReminderSentAt: null },
     { _id: "i4", status: "returned", digitalPlan: "week", dueDate: new Date("2026-12-11T10:00:00Z"), twoDayReminderSentAt: null },
     { _id: "i5", status: "issued", digitalPlan: "week", dueDate: new Date("2026-12-15T10:00:00Z"), twoDayReminderSentAt: null },
+    { _id: "i6", status: "issued", digitalPlan: "day", dueDate: new Date("2026-12-10T12:00:00Z"), twoDayReminderSentAt: null },
+    { _id: "i7", status: "issued", digitalPlan: "year", dueDate: new Date("2026-12-11T08:00:00Z"), twoDayReminderSentAt: null },
   ];
 
   const eligible = issues.filter(
     (i) =>
       i.status === "issued" &&
-      i.digitalPlan !== "lifetime" &&
+      !["day", "lifetime"].includes(i.digitalPlan) &&
       i.twoDayReminderSentAt === null &&
       i.dueDate >= windowStart &&
       i.dueDate <= windowEnd
   );
 
-  assert.equal(eligible.length, 1);
-  assert.equal(eligible[0]._id, "i1");
+  assert.deepEqual(
+    eligible.map((i) => i._id),
+    ["i1", "i7"]
+  );
 });
 
 // ── Test 10: Rental Extension Stacks Days onto Existing End Date ──

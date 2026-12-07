@@ -60,7 +60,7 @@ const checkTwoDayDueReminders = async () => {
 
     const upcomingIssues = await Issue.find({
       status: "issued",
-      digitalPlan: { $ne: "lifetime" },
+      digitalPlan: { $nin: ["day", "lifetime"] },
       dueDate: { $gte: windowStart, $lte: windowEnd },
       twoDayReminderSentAt: null,
     }).populate("book member");
@@ -109,6 +109,7 @@ const checkUpcomingDueDates = async () => {
 
     const upcomingIssues = await Issue.find({
       status: "issued",
+      digitalPlan: { $nin: ["day", "lifetime"] },
       dueDate: { $gte: now, $lte: tomorrow },
     }).populate("book member");
 
@@ -157,6 +158,7 @@ const checkOverdueBooksAndFines = async () => {
         });
       }
     }
+    
     console.log(`[Recurring] Processed ${overdueIssues.length} overdue issue(s)`);
   } catch (err) {
     console.error("[Recurring] checkOverdueBooksAndFines error:", err);
