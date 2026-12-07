@@ -480,21 +480,29 @@ export const logBookRead = async (req, res) => {
       return res.json({ message: "Read tracking skipped for non-reader account", skipped: true });
     }
 
-    const book = await Book.findById(req.params.id);
+    const book = await Book.findById(req.params.id).select("_id createdBy");
     if (!book) return res.status(404).json({ message: "Book not found" });
 
     if (book.createdBy && String(book.createdBy) === userId) {
       return res.json({ message: "Read tracking skipped for book author", skipped: true });
     }
 
-    book.readerLogs = book.readerLogs || [];
-    book.readerLogs.push({
-      reader: userId,
-      date: new Date(),
-      pagesRead: req.body.pagesRead || 1,
-      durationMinutes: 5,
-    });
-    await book.save();
+    // Keep Book.updatedAt tied strictly to editorial/admin edits, not reader visits
+    await Book.updateOne(
+      { _id: book._id },
+      {
+        $push: {
+          readerLogs: {
+            reader: userId,
+            date: new Date(),
+            pagesRead: req.body.pagesRead || 1,
+            durationMinutes: 5,
+          },
+        },
+      },
+      { timestamps: false }
+    );
+
     res.json({ message: "Reading logged successfully" });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -511,7 +519,7 @@ export const getPublicShowcase = async (req, res) => {
 
     const [books, totalPublished] = await Promise.all([
       Book.find(filter)
-        .select("title author category price creditPrice coverImage rentalPlans createdAt")
+        .select("title author category price creditPrice coverImage rentalPlans createdAt updatedAt")
         .sort({ createdAt: -1 })
         .limit(6),
       Book.countDocuments(filter),

@@ -4,6 +4,7 @@ import api from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
+import { formatDateTime } from "../utils/format";
 
 const VALID_THEMES = ["light", "dark", "custom"];
 
@@ -26,7 +27,6 @@ export default function BookReader() {
         const res = await api.get(`/books/${id}`);
         setBook(res.data);
 
-        // Apply Author-defined Default Reading Theme (No sepia; only Light / Dark / Custom)
         const rs = res.data?.readerSettings;
         if (rs) {
           const allowed = (rs.allowedThemes || []).filter((k) => VALID_THEMES.includes(k));
@@ -38,7 +38,6 @@ export default function BookReader() {
           setReaderTheme("light");
         }
 
-        // Sirf actual Readers (purchaser) ke kholne par hi author analytics graph log hoga
         const userId = String(user?.id || user?._id || "");
         const isAuthor = res.data?.createdBy && String(res.data.createdBy) === userId;
 
@@ -95,6 +94,7 @@ export default function BookReader() {
   const totalChapters = Math.max(1, chapters.length);
   const activeChapter = chapters[page - 1];
   const relativeFontRem = ((fontScale / 100) * 1.15).toFixed(3);
+  const lastUpdatedAt = book?.updatedAt || book?.publishedAt || book?.createdAt;
 
   return (
     <div
@@ -131,7 +131,10 @@ export default function BookReader() {
 
         <div style={{ textAlign: "center" }}>
           <strong style={{ display: "block", fontSize: "0.98rem" }}>{book?.title || "Book Reader"}</strong>
-          <span style={{ fontSize: "0.78rem", opacity: 0.75 }}>{book?.author}</span>
+          <span style={{ fontSize: "0.78rem", opacity: 0.75, display: "block" }}>
+            {book?.author}
+            {lastUpdatedAt ? ` · Last updated ${formatDateTime(lastUpdatedAt)}` : ""}
+          </span>
         </div>
 
         {/* Relative Font Scale & Author-Allowed Theme Controls */}
@@ -179,7 +182,6 @@ export default function BookReader() {
             A+
           </button>
 
-          {/* Dropdown sirf tab dikhega jab Author ne 1 se zyada theme allow kiye honge */}
           {allowedThemeKeys.length > 1 ? (
             <select
               value={readerTheme}
@@ -241,7 +243,7 @@ export default function BookReader() {
           {activeChapter?.title || `${book?.title} — Chapter ${page}`}
         </h2>
 
-               {activeChapter?.content ? (
+        {activeChapter?.content ? (
           <div
             className="chapter-content"
             dangerouslySetInnerHTML={{ __html: activeChapter.content }}

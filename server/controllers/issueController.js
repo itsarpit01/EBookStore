@@ -51,7 +51,7 @@ export const getMyIssues = async (req, res) => {
   try {
     const userId = req.user?.id || req.user?._id;
     const issues = await Issue.find({ member: userId })
-      .populate("book", "title author coverImage rentalPlans")
+      .populate("book", "title author coverImage rentalPlans updatedAt publishedAt")
       .sort({ createdAt: -1 });
 
     res.json(issues);

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { SERVER_URL } from "../api/axios";
+import { formatDateTime } from "../utils/format";
 import { isInWishlist } from "../utils/wishlistStorage";
 import WishlistCategoryModal from "./WishlistCategoryModal";
 
@@ -22,6 +23,8 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
     e.stopPropagation();
     setShowCategoryModal(true);
   };
+
+  const lastUpdatedAt = book?.updatedAt || book?.publishedAt || book?.createdAt;
 
   return (
     <>
@@ -124,6 +127,12 @@ export default function BookCard({ book, actions, isUnlocked = false }) {
               </span>
             )}
           </div>
+
+          {lastUpdatedAt && (
+            <div style={{ fontSize: "0.72rem", color: "var(--muted)", marginTop: 2, marginBottom: 4 }}>
+              Updated: {formatDateTime(lastUpdatedAt)}
+            </div>
+          )}
 
           <div style={{ marginTop: "auto", paddingTop: 8 }}>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>

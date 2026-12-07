@@ -5,7 +5,7 @@ import { useToast } from "../context/ToastContext";
 import ConfirmModal from "../components/ConfirmModal";
 import RequestFormModal from "../components/RequestFormModal";
 import { getErrorMessage } from "../utils/errors";
-import { formatDate } from "../utils/format";
+import { formatDate, formatDateTime } from "../utils/format";
 
 const TABS = [
   { key: "", label: "All Orders" },
@@ -67,7 +67,6 @@ export default function PurchaserIssues() {
         toast.info("Rental record not found or already removed.");
       }
 
-      // Query params clear karein taaki modal close karne par dubara na khule
       setSearchParams({}, { replace: true });
     }
   }, [loading, issues, searchParams, setSearchParams, toast]);
@@ -179,6 +178,7 @@ export default function PurchaserIssues() {
                 const bookId = i.book?._id || i.book;
                 const isLifetime = i.digitalPlan === "lifetime";
                 const isActiveRental = i.status === "issued" && !isLifetime;
+                const lastUpdatedAt = i.book?.updatedAt || i.book?.publishedAt;
 
                 return (
                   <tr key={i._id}>
@@ -187,6 +187,11 @@ export default function PurchaserIssues() {
                         {i.book?.title || i.title || "Untitled Book"}
                       </div>
                       <span className="cell-sub">{i.book?.author || i.author}</span>
+                      {lastUpdatedAt && (
+                        <span className="cell-sub" style={{ fontSize: "0.72rem", marginTop: 2 }}>
+                          Last updated: {formatDateTime(lastUpdatedAt)}
+                        </span>
+                      )}
                     </td>
 
                     <td>
