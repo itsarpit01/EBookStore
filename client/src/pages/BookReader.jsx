@@ -241,8 +241,9 @@ export default function BookReader() {
           {activeChapter?.title || `${book?.title} — Chapter ${page}`}
         </h2>
 
-        {activeChapter?.content ? (
+               {activeChapter?.content ? (
           <div
+            className="chapter-content"
             dangerouslySetInnerHTML={{ __html: activeChapter.content }}
             style={{ lineHeight: 1.8 }}
           />

@@ -1394,6 +1394,7 @@ export default function EditorCreateBook() {
               </h2>
 
               <div
+              className="chapter-content"
                 dangerouslySetInnerHTML={{
                   __html: activePreviewChapter?.content || "<p><i>No content written yet.</i></p>",
                 }}

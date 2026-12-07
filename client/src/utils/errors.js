@@ -1,5 +1,9 @@
 export function getErrorMessage(err, fallback = "Something went wrong") {
-  const data = err?.response?.data;
+  if (!err?.response) {
+    return "Cannot connect to server. Please make sure the backend server is running.";
+  }
+
+  const data = err.response.data;
   const first = Array.isArray(data?.errors)
     ? data.errors[0]
     : data?.errors && Object.values(data.errors)[0];
@@ -7,7 +11,6 @@ export function getErrorMessage(err, fallback = "Something went wrong") {
   if (typeof first === "string") return first;
   return first?.message || data?.message || fallback;
 }
-
 export function getFieldErrors(err) {
   const errors = err?.response?.data?.errors;
   if (!errors) return {};
