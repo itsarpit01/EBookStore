@@ -28,6 +28,14 @@ function UsersNavIcon({ size = 18 }) {
   );
 }
 
+function SupportNavIcon({ size = 18 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  );
+}
+
 const NAV_SECTIONS = {
   librarian: [
     {
@@ -48,6 +56,7 @@ const NAV_SECTIONS = {
       title: "Administration",
       items: [
         { to: "/librarian/users", label: "Reader Accounts", icon: UsersNavIcon },
+        { to: "/librarian/support", label: "Support Desk", icon: SupportNavIcon },
       ],
     },
   ],
@@ -79,6 +88,12 @@ const NAV_SECTIONS = {
         { to: "/purchaser/my-issues", label: "My Library", icon: IssueIcon },
         { to: "/purchaser/wishlist", label: "Wishlist", icon: WishlistNavIcon },
         { to: "/purchaser/requests", label: "Orders & Receipts", icon: RequestIcon },
+      ],
+    },
+    {
+      title: "Support",
+      items: [
+        { to: "/purchaser/support", label: "Help & Support", icon: SupportNavIcon },
       ],
     },
   ],
