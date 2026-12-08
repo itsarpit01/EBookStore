@@ -2,13 +2,16 @@ import express from "express";
 import {
   getBooks,
   getBookById,
+  getBookToc,
+  getBookChapterContent,
+  saveReadingProgress,
   createBook,
   updateBook,
   deleteBook,
   discontinueBook,
   purchaseOrRentDigitalBook,
   getMyDigitalShelf,
-  logBookRead, // <-- Reader Log Controller Import
+  logBookRead,
 } from "../controllers/bookController.js";
 import { protect, authorizeRoles } from "../middleware/authMiddleware.js";
 import { validate } from "../middleware/validate.js";
@@ -52,14 +55,33 @@ router.post(
   purchaseOrRentDigitalBook
 );
 
-// 5. Real-Time Reader Log Route (Jab reader book padhega toh author ke graph me log hoga)
+// 5. Real-Time Reader Log Route
 router.post(
   "/:id/read-log",
   validate(idParamSchema, "params"),
   logBookRead
 );
 
-// 6. Individual Book by ID
+// 6. Table of Contents, Single Chapter Content & Reading Progress (Resume Flow)
+router.get(
+  "/:id/toc",
+  validate(idParamSchema, "params"),
+  getBookToc
+);
+
+router.get(
+  "/:id/chapters/:chapterNumber",
+  validate(idParamSchema, "params"),
+  getBookChapterContent
+);
+
+router.put(
+  "/:id/progress",
+  validate(idParamSchema, "params"),
+  saveReadingProgress
+);
+
+// 7. Individual Book by ID
 router
   .route("/:id")
   .get(validate(idParamSchema, "params"), getBookById)

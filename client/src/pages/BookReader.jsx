@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef, useMemo } from "react";
+import { useState, useEffect, useRef, useMemo, useCallback } from "react";
 import { useParams, useNavigate } from "react-router-dom";
-import api from "../api/axios";
+import api, { SERVER_URL } from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import { getErrorMessage } from "../utils/errors";
@@ -15,19 +15,44 @@ export default function BookReader() {
   const toast = useToast();
 
   const [book, setBook] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const [tocChapters, setTocChapters] = useState([]);
+  const [progress, setProgress] = useState({
+    hasProgress: false,
+    lastChapter: 1,
+    lastChapterTitle: "Chapter 1",
+    lastReadAt: null,
+  });
+
+  // "toc" = Table of Contents landing view | "reader" = active chapter reading view
+  const [viewMode, setViewMode] = useState("toc");
+  const [loadingToc, setLoadingToc] = useState(true);
+  const [loadingChapter, setLoadingChapter] = useState(false);
+
+  const [activeChapter, setActiveChapter] = useState(null);
+  const [page, setPage] = useState(1);
   const [fontScale, setFontScale] = useState(100); // Relative scale: 80% to 150%
   const [readerTheme, setReaderTheme] = useState("light");
-  const [page, setPage] = useState(1);
   const loggedBookRef = useRef(null);
 
   useEffect(() => {
-    const fetchBook = async () => {
+    const fetchToc = async () => {
+      setLoadingToc(true);
+      setViewMode("toc");
       try {
-        const res = await api.get(`/books/${id}`);
-        setBook(res.data);
+        const res = await api.get(`/books/${id}/toc`);
+        const bookData = res.data?.book || null;
+        setBook(bookData);
+        setTocChapters(res.data?.chapters || []);
+        setProgress(
+          res.data?.progress || {
+            hasProgress: false,
+            lastChapter: 1,
+            lastChapterTitle: "Chapter 1",
+            lastReadAt: null,
+          }
+        );
 
-        const rs = res.data?.readerSettings;
+        const rs = bookData?.readerSettings;
         if (rs) {
           const allowed = (rs.allowedThemes || []).filter((k) => VALID_THEMES.includes(k));
           const def = VALID_THEMES.includes(rs.defaultTheme)
@@ -39,7 +64,7 @@ export default function BookReader() {
         }
 
         const userId = String(user?.id || user?._id || "");
-        const isAuthor = res.data?.createdBy && String(res.data.createdBy) === userId;
+        const isAuthor = bookData?.createdBy && String(bookData.createdBy) === userId;
 
         if (user?.role === "purchaser" && !isAuthor && loggedBookRef.current !== id) {
           loggedBookRef.current = id;
@@ -48,11 +73,47 @@ export default function BookReader() {
       } catch (err) {
         toast.error(getErrorMessage(err));
       } finally {
-        setLoading(false);
+        setLoadingToc(false);
       }
     };
-    fetchBook();
+    fetchToc();
   }, [id, toast, user?.role, user?.id, user?._id]);
+
+  const openChapter = useCallback(
+    async (targetChapterNum) => {
+      const total = Math.max(1, tocChapters.length);
+      const safeNum = Math.min(total, Math.max(1, Number(targetChapterNum) || 1));
+
+      setLoadingChapter(true);
+      setViewMode("reader");
+      setPage(safeNum);
+      window.scrollTo({ top: 0, behavior: "smooth" });
+
+      try {
+        const [chapterRes] = await Promise.all([
+          api.get(`/books/${id}/chapters/${safeNum}`),
+          api.put(`/books/${id}/progress`, { chapterNumber: safeNum }).catch(() => null),
+        ]);
+
+        const loadedChapter = chapterRes.data?.chapter || null;
+        setActiveChapter(loadedChapter);
+        setProgress({
+          hasProgress: true,
+          lastChapter: safeNum,
+          lastChapterTitle:
+            loadedChapter?.title ||
+            tocChapters[safeNum - 1]?.title ||
+            `Chapter ${safeNum}`,
+          lastReadAt: new Date().toISOString(),
+        });
+      } catch (err) {
+        toast.error(getErrorMessage(err, "Failed to load chapter"));
+      } finally {
+        setLoadingChapter(false);
+      }
+    },
+    [id, tocChapters, toast]
+  );
 
   const themes = useMemo(() => {
     const customBg = book?.readerSettings?.customBg || "#ffffff";
@@ -82,19 +143,18 @@ export default function BookReader() {
 
   const currentTheme = themes[readerTheme] || themes.light;
 
-  if (loading) {
+  if (loadingToc) {
     return (
       <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>
-        Loading e-book reader...
+        Loading table of contents...
       </div>
     );
   }
 
-  const chapters = book?.chapters || [];
-  const totalChapters = Math.max(1, chapters.length);
-  const activeChapter = chapters[page - 1];
+  const totalChapters = Math.max(1, tocChapters.length);
   const relativeFontRem = ((fontScale / 100) * 1.15).toFixed(3);
   const lastUpdatedAt = book?.updatedAt || book?.publishedAt || book?.createdAt;
+  const canResume = Boolean(progress?.hasProgress && progress.lastChapter > 1);
 
   return (
     <div
@@ -120,14 +180,35 @@ export default function BookReader() {
           gap: 12,
         }}
       >
-        <button
-          type="button"
-          onClick={() => navigate(-1)}
-          className="btn btn-soft btn-sm"
-          style={{ display: "flex", alignItems: "center", gap: 6 }}
-        >
-          ← Back to Library
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            onClick={() => navigate(-1)}
+            className="btn btn-soft btn-sm"
+            style={{ display: "flex", alignItems: "center", gap: 6 }}
+          >
+            ← Back to Library
+          </button>
+
+          {viewMode === "reader" && (
+            <button
+              type="button"
+              onClick={() => setViewMode("toc")}
+              style={{
+                padding: "6px 12px",
+                borderRadius: 8,
+                fontSize: "0.82rem",
+                fontWeight: 700,
+                cursor: "pointer",
+                background: currentTheme.bg,
+                color: currentTheme.text,
+                border: `1px solid ${currentTheme.border}`,
+              }}
+            >
+              Table of Contents
+            </button>
+          )}
+        </div>
 
         <div style={{ textAlign: "center" }}>
           <strong style={{ display: "block", fontSize: "0.98rem" }}>{book?.title || "Book Reader"}</strong>
@@ -222,79 +303,361 @@ export default function BookReader() {
         </div>
       </div>
 
-      {/* Reader Page Content (Relative rem typography) */}
-      <div
-        style={{
-          flex: 1,
-          maxWidth: 780,
-          margin: "0 auto",
-          padding: "36px 24px",
-          fontSize: `${relativeFontRem}rem`,
-          lineHeight: 1.8,
-          fontFamily: "Georgia, serif",
-          width: "100%",
-        }}
-      >
-        <div style={{ opacity: 0.65, fontSize: "0.85rem", textTransform: "uppercase", letterSpacing: "1px", marginBottom: 12 }}>
-          Chapter {page} of {totalChapters}
-        </div>
-
-        <h2 style={{ marginBottom: 20, fontSize: "1.4em", fontFamily: "inherit" }}>
-          {activeChapter?.title || `${book?.title} — Chapter ${page}`}
-        </h2>
-
-        {activeChapter?.content ? (
+      {/* ═══════════════════════════════════════════════════════
+          VIEW 1: TABLE OF CONTENTS + RESUME / START OPTIONS
+      ═══════════════════════════════════════════════════════ */}
+      {viewMode === "toc" ? (
+        <div
+          style={{
+            flex: 1,
+            maxWidth: 780,
+            width: "100%",
+            margin: "0 auto",
+            padding: "36px 24px 60px",
+          }}
+        >
+          {/* Book Overview Header Card */}
           <div
-            className="chapter-content"
-            dangerouslySetInnerHTML={{ __html: activeChapter.content }}
-            style={{ lineHeight: 1.8 }}
-          />
-        ) : (
-          <>
-            <p style={{ marginBottom: 16 }}>
-              {book?.description ||
-                "Welcome to the digital reading edition. Enjoy seamless uninterrupted reading with adjustable font sizes and comfortable reading themes."}
-            </p>
-            <p style={{ marginBottom: 16 }}>
-              This digital copy is authorized for active lease holders and permanent buyers. You can bookmark your progress and resume reading anytime from any device.
-            </p>
-          </>
-        )}
-      </div>
+            style={{
+              display: "flex",
+              gap: 20,
+              alignItems: "center",
+              flexWrap: "wrap",
+              padding: "22px",
+              borderRadius: 14,
+              background: currentTheme.paper,
+              border: `1px solid ${currentTheme.border}`,
+              marginBottom: 24,
+            }}
+          >
+            <div
+              style={{
+                width: 78,
+                height: 108,
+                borderRadius: 8,
+                overflow: "hidden",
+                flexShrink: 0,
+                background: "var(--primary-gradient)",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                color: "#ffffff",
+                fontWeight: 800,
+                fontSize: "1.8rem",
+              }}
+            >
+              {book?.coverImage ? (
+                <img
+                  src={`${SERVER_URL}${book.coverImage}`}
+                  alt={book.title}
+                  style={{ width: "100%", height: "100%", objectFit: "cover" }}
+                />
+              ) : (
+                book?.title?.charAt(0).toUpperCase() || "B"
+              )}
+            </div>
 
-      {/* Bottom Chapter/Page Navigation */}
-      <div
-        style={{
-          display: "flex",
-          justifyContent: "space-between",
-          alignItems: "center",
-          padding: "14px 24px",
-          borderTop: `1px solid ${currentTheme.border}`,
-          background: currentTheme.paper,
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setPage((p) => Math.max(1, p - 1))}
-          disabled={page <= 1}
-          className="btn btn-soft btn-sm"
-        >
-          ← Previous Chapter
-        </button>
+            <div style={{ flex: 1, minWidth: 220 }}>
+              <div
+                style={{
+                  fontSize: "0.74rem",
+                  fontWeight: 700,
+                  textTransform: "uppercase",
+                  letterSpacing: "0.08em",
+                  opacity: 0.7,
+                  marginBottom: 4,
+                }}
+              >
+                {book?.category || "Digital E-Book"} · {tocChapters.length} Chapter
+                {tocChapters.length === 1 ? "" : "s"}
+              </div>
+              <h1 style={{ margin: "0 0 4px", fontSize: "1.55rem", fontFamily: "Georgia, serif" }}>
+                {book?.title || "Untitled Book"}
+              </h1>
+              <div style={{ fontSize: "0.9rem", opacity: 0.8 }}>by {book?.author || "Author"}</div>
+            </div>
+          </div>
 
-        <span style={{ fontSize: "0.85rem", opacity: 0.85 }}>
-          Chapter {page} / {totalChapters}
-        </span>
+          {/* Resume vs Start from Beginning Prompt */}
+          <div
+            style={{
+              padding: "20px 22px",
+              borderRadius: 14,
+              background: currentTheme.paper,
+              border: `1px solid ${canResume ? "var(--primary)" : currentTheme.border}`,
+              marginBottom: 28,
+            }}
+          >
+            {canResume ? (
+              <>
+                <div style={{ fontWeight: 800, fontSize: "1.02rem", marginBottom: 4 }}>
+                  Continue Where You Left Off
+                </div>
+                <p style={{ margin: "0 0 16px", fontSize: "0.88rem", opacity: 0.8 }}>
+                  You last stopped at{" "}
+                  <strong>
+                    Chapter {progress.lastChapter} ({progress.lastChapterTitle})
+                  </strong>
+                  {progress.lastReadAt ? ` on ${formatDateTime(progress.lastReadAt)}` : ""}.
+                </p>
 
-        <button
-          type="button"
-          onClick={() => setPage((p) => Math.min(totalChapters, p + 1))}
-          disabled={page >= totalChapters}
-          className="btn btn-soft btn-sm"
-        >
-          Next Chapter →
-        </button>
-      </div>
+                <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => openChapter(progress.lastChapter)}
+                  >
+                    Resume from Chapter {progress.lastChapter} →
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openChapter(1)}
+                    style={{
+                      padding: "10px 18px",
+                      borderRadius: 10,
+                      fontWeight: 700,
+                      fontSize: "0.88rem",
+                      cursor: "pointer",
+                      background: currentTheme.bg,
+                      color: currentTheme.text,
+                      border: `1px solid ${currentTheme.border}`,
+                    }}
+                  >
+                    Start from Beginning (Chapter 1)
+                  </button>
+                </div>
+              </>
+            ) : (
+              <div
+                style={{
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 12,
+                }}
+              >
+                <div>
+                  <div style={{ fontWeight: 800, fontSize: "1rem", marginBottom: 2 }}>
+                    Ready to Read
+                  </div>
+                  <div style={{ fontSize: "0.85rem", opacity: 0.8 }}>
+                    Start from Chapter 1 or pick any chapter from the Table of Contents below.
+                  </div>
+                </div>
+
+                <button type="button" className="btn" onClick={() => openChapter(1)}>
+                  Start Reading (Chapter 1) →
+                </button>
+              </div>
+            )}
+          </div>
+
+          {/* Clickable Table of Contents List */}
+          <div>
+            <h3
+              style={{
+                fontSize: "1rem",
+                fontWeight: 800,
+                textTransform: "uppercase",
+                letterSpacing: "0.06em",
+                opacity: 0.78,
+                marginBottom: 14,
+              }}
+            >
+              Table of Contents
+            </h3>
+
+            {tocChapters.length === 0 ? (
+              <div
+                style={{
+                  padding: "28px 20px",
+                  borderRadius: 12,
+                  border: `1px dashed ${currentTheme.border}`,
+                  textAlign: "center",
+                }}
+              >
+                <p style={{ margin: "0 0 12px", opacity: 0.8 }}>
+                  No separate chapters listed yet. Open edition overview to start reading.
+                </p>
+                <button type="button" className="btn btn-sm" onClick={() => openChapter(1)}>
+                  Open Book →
+                </button>
+              </div>
+            ) : (
+              <div
+                style={{
+                  border: `1px solid ${currentTheme.border}`,
+                  borderRadius: 12,
+                  overflow: "hidden",
+                  background: currentTheme.paper,
+                }}
+              >
+                {tocChapters.map((ch, idx) => {
+                  const isLastRead =
+                    progress?.hasProgress && progress.lastChapter === ch.chapterNumber;
+
+                  return (
+                    <button
+                      key={ch._id || ch.chapterNumber}
+                      type="button"
+                      onClick={() => openChapter(ch.chapterNumber)}
+                      style={{
+                        width: "100%",
+                        textAlign: "left",
+                        padding: "14px 18px",
+                        border: "none",
+                        borderBottom:
+                          idx < tocChapters.length - 1 ? `1px solid ${currentTheme.border}` : "none",
+                        background: isLastRead ? "rgba(2, 132, 199, 0.08)" : "transparent",
+                        color: currentTheme.text,
+                        cursor: "pointer",
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        gap: 12,
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                          <span style={{ fontWeight: 700, fontSize: "0.95rem" }}>
+                            {ch.chapterNumber}. {ch.title}
+                          </span>
+                          {isLastRead && (
+                            <span
+                              style={{
+                                fontSize: "0.7rem",
+                                fontWeight: 800,
+                                padding: "2px 8px",
+                                borderRadius: 999,
+                                background: "var(--primary)",
+                                color: "#ffffff",
+                              }}
+                            >
+                              Last Read
+                            </span>
+                          )}
+                        </div>
+                        <span style={{ fontSize: "0.78rem", opacity: 0.68 }}>
+                          ~{ch.pagesCount || 1} page{(ch.pagesCount || 1) === 1 ? "" : "s"}
+                        </span>
+                      </div>
+
+                      <span
+                        style={{
+                          fontSize: "0.82rem",
+                          fontWeight: 700,
+                          color: "var(--primary)",
+                          flexShrink: 0,
+                        }}
+                      >
+                        Read →
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      ) : (
+        /* ═══════════════════════════════════════════════════════
+           VIEW 2: ACTIVE CHAPTER READING CANVAS
+        ═══════════════════════════════════════════════════════ */
+        <>
+          <div
+            style={{
+              flex: 1,
+              maxWidth: 780,
+              margin: "0 auto",
+              padding: "36px 24px",
+              fontSize: `${relativeFontRem}rem`,
+              lineHeight: 1.8,
+              fontFamily: "Georgia, serif",
+              width: "100%",
+            }}
+          >
+            {loadingChapter ? (
+              <div style={{ padding: "60px 0", textAlign: "center", opacity: 0.75, fontSize: "0.95rem" }}>
+                Loading Chapter {page}...
+              </div>
+            ) : (
+              <>
+                <div
+                  style={{
+                    opacity: 0.65,
+                    fontSize: "0.85rem",
+                    textTransform: "uppercase",
+                    letterSpacing: "1px",
+                    marginBottom: 12,
+                  }}
+                >
+                  Chapter {page} of {totalChapters}
+                </div>
+
+                <h2 style={{ marginBottom: 20, fontSize: "1.4em", fontFamily: "inherit" }}>
+                  {activeChapter?.title || `${book?.title} — Chapter ${page}`}
+                </h2>
+
+                {activeChapter?.content ? (
+                  <div
+                    className="chapter-content"
+                    dangerouslySetInnerHTML={{ __html: activeChapter.content }}
+                    style={{ lineHeight: 1.8 }}
+                  />
+                ) : (
+                  <>
+                    <p style={{ marginBottom: 16 }}>
+                      {book?.description ||
+                        "Welcome to the digital reading edition. Enjoy seamless uninterrupted reading with adjustable font sizes and comfortable reading themes."}
+                    </p>
+                    <p style={{ marginBottom: 16 }}>
+                      This digital copy is authorized for active lease holders and permanent buyers. Your chapter progress is saved automatically.
+                    </p>
+                  </>
+                )}
+              </>
+            )}
+          </div>
+
+          {/* Bottom Chapter Navigation */}
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              padding: "14px 24px",
+              borderTop: `1px solid ${currentTheme.border}`,
+              background: currentTheme.paper,
+              flexWrap: "wrap",
+              gap: 10,
+            }}
+          >
+            <button
+              type="button"
+              onClick={() => openChapter(page - 1)}
+              disabled={page <= 1 || loadingChapter}
+              className="btn btn-soft btn-sm"
+            >
+              ← Previous Chapter
+            </button>
+
+            <span style={{ fontSize: "0.85rem", opacity: 0.85 }}>
+              Chapter {page} / {totalChapters}
+            </span>
+
+            <button
+              type="button"
+              onClick={() => openChapter(page + 1)}
+              disabled={page >= totalChapters || loadingChapter}
+              className="btn btn-soft btn-sm"
+            >
+              Next Chapter →
+            </button>
+          </div>
+        </>
+      )}
     </div>
   );
 }

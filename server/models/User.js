@@ -14,7 +14,7 @@ const userSchema = new mongoose.Schema(
     googleId: { type: String, default: null },
     role: {
       type: String,
-      enum: ["librarian", "purchaser","editor"],
+      enum: ["librarian", "purchaser", "editor"],
       default: "purchaser",
     },
     avatar: { type: String, default: "" },
@@ -63,6 +63,18 @@ const userSchema = new mongoose.Schema(
         amountPaid: { type: Number, default: 0 },
         acquiredAt: { type: Date, default: Date.now },
         expiresAt: { type: Date, default: null }, // null means Lifetime Ownership!
+      },
+    ],
+    // Per-book reading progress (Resume vs Start from Beginning)
+    readingProgress: [
+      {
+        book: {
+          type: mongoose.Schema.Types.ObjectId,
+          ref: "Book",
+          required: true,
+        },
+        lastChapter: { type: Number, default: 1, min: 1 },
+        lastReadAt: { type: Date, default: Date.now },
       },
     ],
   },

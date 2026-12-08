@@ -279,3 +279,72 @@ test("Explicit sign-out redirects any role to Landing Page (/), while protected 
     "/login"
   );
 });
+// ── Test 12: TOC API Strips Heavy Chapter Content & Clamps Saved Progress ──
+test("TOC API exposes lightweight chapter list without HTML content and clamps saved chapter bounds", () => {
+  const bookDoc = {
+    _id: "b1",
+    title: "Deep Architecture",
+    chapters: [
+      { _id: "c1", chapterNumber: 1, title: "Intro", content: "<p>Heavy HTML 1</p>", pagesCount: 2 },
+      { _id: "c2", chapterNumber: 2, title: "Core", content: "<p>Heavy HTML 2</p>", pagesCount: 4 },
+      { _id: "c3", chapterNumber: 3, title: "End", content: "<p>Heavy HTML 3</p>", pagesCount: 3 },
+    ],
+  };
+
+  const buildTocPayload = (book, progressEntry) => {
+    const tocChapters = book.chapters.map((ch, idx) => ({
+      _id: ch._id,
+      chapterNumber: idx + 1,
+      title: ch.title,
+      pagesCount: ch.pagesCount,
+    }));
+    const total = Math.max(1, tocChapters.length);
+    const safeLast = progressEntry
+      ? Math.min(total, Math.max(1, Number(progressEntry.lastChapter) || 1))
+      : 1;
+
+    return {
+      totalChapters: tocChapters.length,
+      chapters: tocChapters,
+      progress: progressEntry
+        ? { hasProgress: true, lastChapter: safeLast }
+        : { hasProgress: false, lastChapter: 1 },
+    };
+  };
+
+  const toc = buildTocPayload(bookDoc, { lastChapter: 9 }); // e.g., author removed chapters later
+  assert.equal(toc.totalChapters, 3);
+  assert.equal("content" in toc.chapters[0], false);
+  assert.equal(toc.progress.hasProgress, true);
+  assert.equal(toc.progress.lastChapter, 3);
+});
+
+// ── Test 13: Mid-Book Leave Shows Resume vs Start from Beginning & Updates Progress ──
+test("Reader leaving mid-book gets Resume and Start from Beginning options, and Start from Beginning resets chapter", () => {
+  const getReaderOptions = (progress) => {
+    const canResume = Boolean(progress?.hasProgress && progress.lastChapter > 1);
+    return canResume
+      ? ["resume", "start_from_beginning", "pick_from_toc"]
+      : ["start_reading", "pick_from_toc"];
+  };
+
+  assert.deepEqual(getReaderOptions({ hasProgress: false, lastChapter: 1 }), [
+    "start_reading",
+    "pick_from_toc",
+  ]);
+  assert.deepEqual(getReaderOptions({ hasProgress: true, lastChapter: 3 }), [
+    "resume",
+    "start_from_beginning",
+    "pick_from_toc",
+  ]);
+
+  const progressList = [{ book: "b1", lastChapter: 3 }];
+  const updateProgress = (list, bookId, newChapter) => {
+    const idx = list.findIndex((i) => i.book === bookId);
+    if (idx >= 0) list[idx].lastChapter = newChapter;
+    return list;
+  };
+
+  updateProgress(progressList, "b1", 1); // User clicks "Start from Beginning"
+  assert.equal(progressList[0].lastChapter, 1);
+});

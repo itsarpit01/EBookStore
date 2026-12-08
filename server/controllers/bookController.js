@@ -99,6 +99,172 @@ export const getBookById = async (req, res) => {
   res.json(book);
 };
 
+// GET /api/books/:id/toc (Lightweight Table of Contents + User Reading Progress, no heavy chapter HTML)
+export const getBookToc = async (req, res) => {
+  try {
+    const book = await Book.findById(req.params.id).select(
+      "title author category coverImage status createdBy readerSettings updatedAt publishedAt createdAt chapters._id chapters.chapterNumber chapters.title chapters.pagesCount"
+    );
+    if (!book) return res.status(404).json({ message: "Book not found" });
+
+    const userId = String(req.user?.id || req.user?._id || "");
+    const isOwner = book.createdBy && String(book.createdBy) === userId;
+    const isUnpublished = book.status && book.status !== "published";
+
+    if (isUnpublished && req.user?.role !== "librarian" && !isOwner) {
+      return res.status(403).json({ message: "This book is not published yet." });
+    }
+
+    const rawChapters = book.chapters || [];
+    const tocChapters = rawChapters.map((ch, idx) => ({
+      _id: ch._id,
+      chapterNumber: idx + 1,
+      title: ch.title || `Chapter ${idx + 1}`,
+      pagesCount: ch.pagesCount || 1,
+    }));
+
+    const totalChapters = Math.max(1, tocChapters.length);
+
+    const user = await User.findById(userId).select("readingProgress");
+    const entry = (user?.readingProgress || []).find(
+      (item) => item.book && String(item.book) === String(book._id)
+    );
+
+    const safeLastChapter = entry
+      ? Math.min(totalChapters, Math.max(1, Number(entry.lastChapter) || 1))
+      : 1;
+
+    res.json({
+      book: {
+        _id: book._id,
+        title: book.title,
+        author: book.author,
+        category: book.category,
+        coverImage: book.coverImage,
+        createdBy: book.createdBy,
+        readerSettings: book.readerSettings,
+        updatedAt: book.updatedAt,
+        publishedAt: book.publishedAt,
+        createdAt: book.createdAt,
+      },
+      totalChapters: tocChapters.length,
+      chapters: tocChapters,
+      progress: entry
+        ? {
+            hasProgress: true,
+            lastChapter: safeLastChapter,
+            lastChapterTitle:
+              tocChapters[safeLastChapter - 1]?.title || `Chapter ${safeLastChapter}`,
+            lastReadAt: entry.lastReadAt,
+          }
+        : {
+            hasProgress: false,
+            lastChapter: 1,
+            lastChapterTitle: tocChapters[0]?.title || "Chapter 1",
+            lastReadAt: null,
+          },
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to load table of contents", error: err.message });
+  }
+};
+
+// GET /api/books/:id/chapters/:chapterNumber (Fetch single chapter content lazily)
+export const getBookChapterContent = async (req, res) => {
+  try {
+    const book = await Book.findById(req.params.id).select(
+      "title author description status createdBy chapters"
+    );
+    if (!book) return res.status(404).json({ message: "Book not found" });
+
+    const userId = String(req.user?.id || req.user?._id || "");
+    const isOwner = book.createdBy && String(book.createdBy) === userId;
+    const isUnpublished = book.status && book.status !== "published";
+
+    if (isUnpublished && req.user?.role !== "librarian" && !isOwner) {
+      return res.status(403).json({ message: "This book is not published yet." });
+    }
+
+    const chapters = book.chapters || [];
+    const totalChapters = Math.max(1, chapters.length);
+    const requested = Number.parseInt(req.params.chapterNumber, 10);
+    const safeChapterNum = Number.isFinite(requested)
+      ? Math.min(totalChapters, Math.max(1, requested))
+      : 1;
+
+    const active = chapters[safeChapterNum - 1] || null;
+
+    res.json({
+      chapterNumber: safeChapterNum,
+      totalChapters,
+      chapter: active
+        ? {
+            _id: active._id,
+            chapterNumber: safeChapterNum,
+            title: active.title || `Chapter ${safeChapterNum}`,
+            content: active.content || "",
+            pagesCount: active.pagesCount || 1,
+          }
+        : {
+            chapterNumber: 1,
+            title: `${book.title} — Chapter 1`,
+            content: "",
+            pagesCount: 1,
+          },
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to load chapter content", error: err.message });
+  }
+};
+
+// PUT /api/books/:id/progress (Save user's last read chapter)
+export const saveReadingProgress = async (req, res) => {
+  try {
+    const userId = String(req.user?.id || req.user?._id || "");
+    const bookId = req.params.id;
+    const rawChapter = Number.parseInt(req.body?.chapterNumber, 10);
+
+    const book = await Book.findById(bookId).select("_id chapters.title");
+    if (!book) return res.status(404).json({ message: "Book not found" });
+
+    const totalChapters = Math.max(1, (book.chapters || []).length);
+    const safeChapter = Number.isFinite(rawChapter)
+      ? Math.min(totalChapters, Math.max(1, rawChapter))
+      : 1;
+
+    const user = await User.findById(userId);
+    if (!user) return res.status(404).json({ message: "User not found" });
+
+    if (!user.readingProgress) user.readingProgress = [];
+    const idx = user.readingProgress.findIndex(
+      (item) => item.book && String(item.book) === String(bookId)
+    );
+
+    const now = new Date();
+    if (idx >= 0) {
+      user.readingProgress[idx].lastChapter = safeChapter;
+      user.readingProgress[idx].lastReadAt = now;
+    } else {
+      user.readingProgress.push({
+        book: bookId,
+        lastChapter: safeChapter,
+        lastReadAt: now,
+      });
+    }
+
+    await user.save();
+
+    res.json({
+      success: true,
+      lastChapter: safeChapter,
+      lastChapterTitle: book.chapters?.[safeChapter - 1]?.title || `Chapter ${safeChapter}`,
+      lastReadAt: now,
+    });
+  } catch (err) {
+    res.status(500).json({ message: "Failed to save reading progress", error: err.message });
+  }
+};
+
 // POST /api/books (librarian)
 export const createBook = async (req, res) => {
   const { isbn, totalCopies, creditPrice, price } = req.body;
@@ -487,7 +653,6 @@ export const logBookRead = async (req, res) => {
       return res.json({ message: "Read tracking skipped for book author", skipped: true });
     }
 
-    // Keep Book.updatedAt tied strictly to editorial/admin edits, not reader visits
     await Book.updateOne(
       { _id: book._id },
       {
