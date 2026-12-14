@@ -795,8 +795,8 @@ export default function LandingPage() {
 
             <p style={{ color: "var(--muted)", fontSize: "0.95rem", lineHeight: 1.65, margin: "0 0 20px" }}>
               {selectedBook
-                ? `By ${selectedBook.author}. Start with a Free account (100 Starter Credits included), or unlock store-wide rental discounts & higher book limits with Premium or Ultimate.`
-                : "Every new Reader account starts Free with 100 Starter Credits. Upgrade anytime inside your dashboard to unlock 20%–35% discounts, bonus credits, and extended passes."}
+                ? `By ${selectedBook.author}. Start with a Free account (100 Starter Credits included), or unlock 20%–35% store-wide discounts & bonus credits with Premium or Ultimate.`
+                : "Every new Reader account starts Free with 100 Starter Credits. Upgrade anytime inside your dashboard to unlock 20%–35% discounts and bonus credits."}
             </p>
 
             {selectedBook && (
@@ -925,7 +925,7 @@ export default function LandingPage() {
                       {plan.price === 0 ? "Free" : `₹${plan.price}`}
                     </div>
                     <div style={{ fontSize: "0.75rem", color: "var(--primary)", fontWeight: 700 }}>
-                      {plan.maxBooks === Infinity ? "Unlimited Books" : `Up to ${plan.maxBooks} Books`}
+                      {plan.discountLabel}
                     </div>
                   </div>
                 </div>

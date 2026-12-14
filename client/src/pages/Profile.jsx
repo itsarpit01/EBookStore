@@ -45,9 +45,8 @@ export default function Profile() {
   const [showMembershipModal, setShowMembershipModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
 
-  // Active slots counts
+  // Active books count in digital library
   const [activeBooksCount, setActiveBooksCount] = useState(0);
-  const [activeRequestsCount, setActiveRequestsCount] = useState(0);
 
   // Transaction History State
   const [transactions, setTransactions] = useState([]);
@@ -96,21 +95,19 @@ export default function Profile() {
     Promise.all([
       api.get("/users/me"),
       api.get("/issues/my").catch(() => ({ data: [] })),
-      api.get("/purchase-requests/my").catch(() => ({ data: [] })),
     ])
-      .then(([userRes, issueRes, reqRes]) => {
+      .then(([userRes, issueRes]) => {
         setProfile(userRes.data);
         setName(userRes.data.name);
 
         const issues = Array.isArray(issueRes.data) ? issueRes.data : [];
-        const activeIssues = issues.filter((i) => i.status === "issued").length;
-        setActiveBooksCount(activeIssues);
-
-        const requests = Array.isArray(reqRes.data) ? reqRes.data : [];
-        const activeReqs = requests.filter((r) =>
-          ["pending", "counter_offered"].includes(r.status)
+        const now = new Date();
+        const activeIssues = issues.filter(
+          (i) =>
+            i.status === "issued" &&
+            (i.digitalPlan === "lifetime" || !i.dueDate || new Date(i.dueDate) > now)
         ).length;
-        setActiveRequestsCount(activeReqs);
+        setActiveBooksCount(activeIssues);
       })
       .catch((err) => toast.error(getErrorMessage(err)));
 
@@ -263,16 +260,6 @@ export default function Profile() {
   const unchanged = name.trim() === (profile?.name ?? user?.name) && !avatarFile;
   // ──────────────────────────────────────────────────────────────────────────
 
-  // Active Capacity Math
-  const totalActiveSlots = activeBooksCount + activeRequestsCount;
-  const remainingSlots =
-    tier.maxBooks === Infinity ? Infinity : Math.max(0, tier.maxBooks - totalActiveSlots);
-
-  const usagePercentage =
-    tier.maxBooks === Infinity
-      ? 10
-      : Math.min(100, Math.round((totalActiveSlots / tier.maxBooks) * 100));
-
   // Pagination for Transaction History
   const totalTxPages = Math.ceil(transactions.length / txPerPage) || 1;
   const paginatedTransactions = transactions.slice((txPage - 1) * txPerPage, txPage * txPerPage);
@@ -282,7 +269,7 @@ export default function Profile() {
       <div className="page-head" style={{ marginBottom: 16 }}>
         <div>
           <h2>Account Center</h2>
-          <p>Manage your profile, view subscription limits, and monitor transactions.</p>
+          <p>Manage your profile, view store membership perks, and monitor transactions.</p>
         </div>
       </div>
 
@@ -507,7 +494,7 @@ export default function Profile() {
               </div>
             </form>
 
-            {/* Card 2: Membership Capacity & Status Card */}
+            {/* Card 2: Store Membership Perks & Status Card */}
             {user.role === "purchaser" && (
               <div
                 className="card"
@@ -536,63 +523,54 @@ export default function Profile() {
 
                   <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: "0.8rem", color: "#16a34a", fontWeight: 600, marginBottom: 14 }}>
                     <span style={{ width: 8, height: 8, borderRadius: "50%", background: "#16a34a", display: "inline-block" }}></span>
-                    <span>Active Account • {tier.tier === "free" ? "Free Lifetime Access" : "Active Subscription"}</span>
+                    <span>Active Account • {tier.tier === "free" ? "Free Forever" : "Active Store Pass"}</span>
                   </div>
 
-                  {/* Meter */}
+                  {/* Store Membership Benefits Summary */}
                   <div style={{ background: "rgba(92, 107, 192, 0.05)", borderRadius: 8, padding: 12, marginBottom: 14 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.82rem", fontWeight: 600, marginBottom: 6 }}>
-                      <span>{tier.tier === "ultimate" ? "Active Books" : "Active Capacity"}</span>
-                      <span style={{ color: totalActiveSlots >= tier.maxBooks && tier.maxBooks !== Infinity ? "#dc2626" : "var(--primary, #5c6bc0)" }}>
-                        {tier.tier === "ultimate"
-                          ? `${activeBooksCount} issued`
-                          : `${totalActiveSlots} / ${tier.maxBooks} slots`}
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.82rem", fontWeight: 600, marginBottom: 8 }}>
+                      <span>Store Savings</span>
+                      <span style={{ color: "var(--primary, #5c6bc0)", fontWeight: 700 }}>
+                        {tier.discountLabel}
                       </span>
                     </div>
 
-                    {tier.tier !== "ultimate" && (
-                      <div style={{ width: "100%", height: 7, background: "rgba(0,0,0,0.08)", borderRadius: 4, overflow: "hidden" }}>
-                        <div
-                          style={{
-                            height: "100%",
-                            width: `${usagePercentage}%`,
-                            background:
-                              totalActiveSlots >= tier.maxBooks
-                                ? "#ef4444"
-                                : "var(--primary, #5c6bc0)",
-                            borderRadius: 4,
-                            transition: "width 0.3s ease",
-                          }}
-                        />
+                    <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, fontSize: "0.78rem" }}>
+                      <div style={{ padding: "8px 10px", borderRadius: 6, background: "var(--surface, #fff)", border: "1px solid var(--border, #e5e7eb)" }}>
+                        <div style={{ color: "var(--muted, #6b7280)", fontSize: "0.72rem" }}>Rental Discount</div>
+                        <strong style={{ color: tier.rentalDiscountPct > 0 ? "#4f46e5" : "var(--text)" }}>
+                          {tier.rentalDiscountPct}% OFF
+                        </strong>
                       </div>
-                    )}
-
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", fontSize: "0.75rem", color: "var(--text-secondary, #666)", marginTop: tier.tier === "ultimate" ? 0 : 6 }}>
-                      {tier.tier === "ultimate" ? (
-                        <span style={{ color: "var(--text-secondary, #666)" }}>
-                          Unlimited Borrowing Capacity
-                        </span>
-                      ) : (
-                        <>
-                          <span>{activeBooksCount} issued • {activeRequestsCount} pending</span>
-                          <strong style={{ color: totalActiveSlots >= tier.maxBooks ? "#dc2626" : "#16a34a" }}>
-                            {remainingSlots} request slot(s) left
-                          </strong>
-                        </>
-                      )}
+                      <div style={{ padding: "8px 10px", borderRadius: 6, background: "var(--surface, #fff)", border: "1px solid var(--border, #e5e7eb)" }}>
+                        <div style={{ color: "var(--muted, #6b7280)", fontSize: "0.72rem" }}>Lifetime Discount</div>
+                        <strong style={{ color: tier.purchaseDiscountPct > 0 ? "#d97706" : "var(--text)" }}>
+                          {tier.purchaseDiscountPct}% OFF
+                        </strong>
+                      </div>
                     </div>
                   </div>
 
-                  {/* Dates */}
+                  {/* Store Stats & Dates */}
                   <div style={{ display: "flex", flexDirection: "column", gap: 8, fontSize: "0.85rem", marginBottom: 14 }}>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--primary, #5c6bc0)" }}>
-                        <circle cx="12" cy="12" r="10" />
-                        <polyline points="12 6 12 12 16 14" />
+                        <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20" />
+                        <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z" />
                       </svg>
                       <span>
-                        <strong>Reading Window:</strong>{" "}
-                        {tier.tier === "ultimate" ? "All upcoming dates open" : `Up to ${tier.maxIssueDays} days`}
+                        <strong>My Library:</strong> {activeBooksCount} active e-book(s) • Unlimited capacity
+                      </span>
+                    </div>
+
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#f59e0b" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <circle cx="12" cy="12" r="9" />
+                        <path d="M12 7v10" />
+                        <path d="M15 9.5a2.5 2.5 0 0 0-5 0c0 4 5 1.5 5 5a2.5 2.5 0 0 1-5 0" />
+                      </svg>
+                      <span>
+                        <strong>Store Credits:</strong> {user?.credits ?? 100} Credits available
                       </span>
                     </div>
 
@@ -685,6 +663,8 @@ export default function Profile() {
                               <span className="badge" style={{ background: "#fee2e2", color: "#b91c1c", fontSize: "0.72rem" }}>
                                 Late Fine {tx.bookTitle ? `• ${tx.bookTitle}` : ""}
                               </span>
+                            ) : tx.type === "book_access" ? (
+                              <strong>{tx.bookTitle || "E-Book Purchase"}</strong>
                             ) : (
                               <strong>{tx.tier} Plan</strong>
                             )}
@@ -727,7 +707,7 @@ export default function Profile() {
             <div>
               <h3 style={{ margin: 0, fontSize: "1.2rem" }}>All Transaction Records</h3>
               <p style={{ margin: "2px 0 0 0", fontSize: "0.85rem", color: "var(--text-secondary, #666)" }}>
-                Complete archive of your membership upgrades, renewals, and late fine settlements.
+                Complete archive of your membership upgrades, renewals, and e-book purchases.
               </p>
             </div>
             <span className="badge" style={{ background: "rgba(99, 102, 241, 0.1)", color: "#4f46e5", fontWeight: 600, padding: "4px 12px" }}>
@@ -779,6 +759,8 @@ export default function Profile() {
                                 </div>
                               )}
                             </div>
+                          ) : tx.type === "book_access" ? (
+                            <strong>{tx.bookTitle || "E-Book Purchase"}</strong>
                           ) : (
                             <strong>{tx.tier} Plan</strong>
                           )}
@@ -809,6 +791,10 @@ export default function Profile() {
                           ) : tx.startDate && tx.endDate ? (
                             <span>
                               {formatDate(tx.startDate)} &rarr; {formatDate(tx.endDate)}
+                            </span>
+                          ) : tx.type === "book_access" ? (
+                            <span style={{ fontSize: "0.8rem", color: "#16a34a", fontWeight: 600 }}>
+                              Digital E-Book Access
                             </span>
                           ) : (
                             "-"

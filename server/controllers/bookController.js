@@ -7,6 +7,7 @@ import PurchaseRequest from "../models/PurchaseRequest.js";
 import { bookQuerySchema } from "../validators/bookQueryValidator.js";
 import { sendNewBookAlertEmail, sendBookDiscontinuedEmail } from "../utils/mailer.js";
 import { sendNotification } from "./notificationController.js";
+import { calculateBookAccessPricing } from "../utils/membership.js";
 
 const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -491,15 +492,8 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       });
     }
 
-    // 1. Pricing Map
-    const pricingMap = {
-      day: { inr: book.rentalPlans?.day?.inr ?? 20, credits: 10, days: 1 },
-      week: { inr: book.rentalPlans?.week?.inr ?? 70, credits: 50, days: 7 },
-      year: { inr: book.rentalPlans?.year?.inr ?? 299, credits: 70, days: 365 },
-      lifetime: { inr: book.price ?? 499, credits: 150, days: 3650 },
-    };
-
-    const cost = pricingMap[plan];
+    // 1. Server-side Authoritative Membership Pricing (20% off rentals / 35% off all)
+    const cost = calculateBookAccessPricing(book, plan, user, now);
 
     // 2. Process Credit / Cash Payment
     if (paymentMode === "credits") {
@@ -572,6 +566,9 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       });
     }
 
+    const discountNote =
+      cost.discountPct > 0 ? ` • ${cost.discountPct}% ${cost.tierName} Discount` : "";
+
     // 6. CREATE ORDER LOG IN PurchaseRequest FOR ADMIN AUDIT & RECEIPT TRACKING
     await PurchaseRequest.create({
       requestedBy: userId,
@@ -583,7 +580,7 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       neededUntil: issueDueDate,
       reason: `Digital ${plan.toUpperCase()} ${extend ? "Extension" : "Access"} (${
         paymentMode === "credits" ? `${cost.credits} Credits` : `₹${cost.inr}`
-      })`,
+      }${discountNote})`,
       status: "approved",
       accessMode: "digital",
       digitalPlan: plan,
@@ -612,6 +609,10 @@ export const purchaseOrRentDigitalBook = async (req, res) => {
       plan,
       expiresAt,
       remainingCredits: user.credits,
+      paidAmount: paymentMode === "credits" ? cost.credits : cost.inr,
+      originalCost: paymentMode === "credits" ? cost.baseCredits : cost.baseInr,
+      discountPct: cost.discountPct,
+      membershipTier: cost.tier,
       bookTitle: book.title,
     });
   } catch (error) {

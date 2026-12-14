@@ -5,6 +5,11 @@ import Book from "../models/Book.js";
 import Issue from "../models/Issue.js";
 import PurchaseRequest from "../models/PurchaseRequest.js";
 import Transaction from "../models/Transaction.js";
+import {
+  MEMBERSHIP_TIERS,
+  calculateBookAccessPricing,
+  calculateProratedUpgrade,
+} from "../utils/membership.js";
 
 // Helper: Razorpay SDK Instance
 const getRazorpayInstance = () => {
@@ -17,31 +22,6 @@ const getRazorpayInstance = () => {
   });
 };
 
-const PLAN_DETAILS = {
-  premium: { amount: 499, months: 6 },
-  ultimate: { amount: 999, months: 12 },
-};
-
-// Helper: Prorated Upgrade Calculation for Passes
-const calculateProratedAmount = (user, targetTier) => {
-  const targetPlan = PLAN_DETAILS[targetTier];
-  if (!targetPlan) return { payableAmount: 0 };
-
-  const currentTier = user?.membership?.tier;
-  const expiresAt = user?.membership?.expiresAt;
-
-  if (targetTier === "ultimate" && currentTier === "premium" && expiresAt && new Date(expiresAt) > new Date()) {
-    const totalDays = 6 * 30;
-    const remainingMs = new Date(expiresAt).getTime() - Date.now();
-    const remainingDays = Math.max(0, Math.ceil(remainingMs / (1000 * 60 * 60 * 24)));
-    const unusedRatio = Math.min(1, Math.max(0, remainingDays / totalDays));
-    const credit = Math.round(PLAN_DETAILS.premium.amount * unusedRatio);
-    return { payableAmount: Math.max(1, targetPlan.amount - credit) };
-  }
-
-  return { payableAmount: targetPlan.amount };
-};
-
 // ─────────────────────────────────────────────────────────────
 // 1. MEMBERSHIP PASS PAYMENTS (Premium ₹499 / Ultimate ₹999)
 // ─────────────────────────────────────────────────────────────
@@ -49,7 +29,8 @@ const calculateProratedAmount = (user, targetTier) => {
 export const createOrder = async (req, res) => {
   try {
     const { tier } = req.body;
-    if (!tier || !PLAN_DETAILS[tier]) {
+    const plan = MEMBERSHIP_TIERS[tier];
+    if (!tier || tier === "free" || !plan) {
       return res.status(400).json({ message: "Invalid membership tier selected" });
     }
 
@@ -57,7 +38,7 @@ export const createOrder = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    const { payableAmount } = calculateProratedAmount(user, tier);
+    const { payableAmount } = calculateProratedUpgrade(user, tier);
     const razorpay = getRazorpayInstance();
     const receipt = `pass_${userId.toString().slice(-4)}_${Date.now().toString().slice(-6)}`;
 
@@ -98,8 +79,8 @@ export const verifyPayment = async (req, res) => {
       return res.status(400).json({ message: "Missing payment verification details" });
     }
 
-    const plan = PLAN_DETAILS[tier];
-    if (!plan) return res.status(400).json({ message: "Invalid plan" });
+    const plan = MEMBERSHIP_TIERS[tier];
+    if (!plan || tier === "free") return res.status(400).json({ message: "Invalid plan" });
 
     const userId = req.user?.id || req.user?._id;
     const expectedSignature = crypto
@@ -122,7 +103,7 @@ export const verifyPayment = async (req, res) => {
       { upsert: true }
     );
 
-    const bonusCredits = tier === "ultimate" ? 400 : 200;
+    const bonusCredits = plan.bonusCredits || 0;
 
     const updatedUser = await User.findByIdAndUpdate(
       userId,
@@ -133,7 +114,11 @@ export const verifyPayment = async (req, res) => {
       { new: true }
     ).select("-password");
 
-    res.status(200).json({ message: `Upgraded to ${tier.toUpperCase()} Pass!`, user: updatedUser });
+    res.status(200).json({
+      message: `Upgraded to ${plan.name} Pass! +${bonusCredits} bonus credits added.`,
+      bonusCredits,
+      user: updatedUser,
+    });
   } catch (error) {
     console.error("Payment verification error:", error);
     res.status(500).json({ message: error.message || "Failed to verify payment" });
@@ -149,8 +134,18 @@ export const createBookOrder = async (req, res) => {
     const { bookId, plan, extend = false } = req.body;
     const userId = req.user?.id || req.user?._id;
 
+    if (!["day", "week", "year", "lifetime"].includes(plan)) {
+      return res.status(400).json({ message: "Invalid access plan selected" });
+    }
+
     const book = await Book.findById(bookId);
     if (!book) return res.status(404).json({ message: "Book not found" });
+    if (book.status && book.status !== "published") {
+      return res.status(400).json({ message: "Unpublished manuscripts cannot be rented or purchased" });
+    }
+    if (book.isDiscontinued) {
+      return res.status(400).json({ message: "Discontinued books cannot be rented or purchased" });
+    }
 
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
@@ -165,13 +160,8 @@ export const createBookOrder = async (req, res) => {
       }
     }
 
-    const pricing = {
-      day: book.rentalPlans?.day?.inr ?? 20,
-      week: book.rentalPlans?.week?.inr ?? 70,
-      year: book.rentalPlans?.year?.inr ?? 299,
-      lifetime: book.price ?? 349,
-    };
-    const amountInInr = pricing[plan] || pricing.week;
+    const pricing = calculateBookAccessPricing(book, plan, user);
+    const amountInInr = pricing.inr;
 
     const razorpay = getRazorpayInstance();
     const order = await razorpay.orders.create({
@@ -183,6 +173,7 @@ export const createBookOrder = async (req, res) => {
         bookId: bookId.toString(),
         plan,
         extend: String(Boolean(extend)),
+        discountPct: String(pricing.discountPct),
         type: "book_access",
       },
     });
@@ -203,6 +194,7 @@ export const createBookOrder = async (req, res) => {
       currency: order.currency,
       keyId: process.env.RAZORPAY_KEY_ID,
       bookTitle: book.title,
+      pricing,
     });
   } catch (error) {
     console.error("Book order error:", error);
@@ -217,6 +209,9 @@ export const verifyBookPayment = async (req, res) => {
 
     if (!razorpay_order_id || !razorpay_payment_id || !razorpay_signature || !bookId || !plan) {
       return res.status(400).json({ message: "Missing required verification details" });
+    }
+    if (!["day", "week", "year", "lifetime"].includes(plan)) {
+      return res.status(400).json({ message: "Invalid access plan selected" });
     }
 
     const expectedSignature = crypto
@@ -235,15 +230,9 @@ export const verifyBookPayment = async (req, res) => {
     const user = await User.findById(userId);
     if (!user) return res.status(404).json({ message: "User not found" });
 
-    const daysMap = { day: 1, week: 7, year: 365, lifetime: 3650 };
-    const pricing = {
-      day: book.rentalPlans?.day?.inr ?? 20,
-      week: book.rentalPlans?.week?.inr ?? 70,
-      year: book.rentalPlans?.year?.inr ?? 299,
-      lifetime: book.price ?? 349,
-    };
-    const days = daysMap[plan] || 7;
-    const amountInInr = pricing[plan] || 70;
+    const pricing = calculateBookAccessPricing(book, plan, user);
+    const days = pricing.days;
+    const amountInInr = pricing.inr;
 
     const now = new Date();
     if (!user.digitalShelf) user.digitalShelf = [];
@@ -300,6 +289,11 @@ export const verifyBookPayment = async (req, res) => {
       });
     }
 
+    const discountNote =
+      pricing.discountPct > 0
+        ? ` • ${pricing.discountPct}% ${pricing.tierName} Discount`
+        : "";
+
     // 3. PurchaseRequest Receipt log
     await PurchaseRequest.create({
       requestedBy: userId,
@@ -309,7 +303,7 @@ export const verifyBookPayment = async (req, res) => {
       isbn: book.isbn,
       quantity: 1,
       neededUntil: issueDueDate,
-      reason: `Digital ${plan.toUpperCase()} ${extend ? "Extension" : "Access"} (₹${amountInInr} via Razorpay)`,
+      reason: `Digital ${plan.toUpperCase()} ${extend ? "Extension" : "Access"} (₹${amountInInr} via Razorpay${discountNote})`,
       status: "approved",
       accessMode: "digital",
       digitalPlan: plan,
@@ -332,6 +326,8 @@ export const verifyBookPayment = async (req, res) => {
         : `Payment verified! "${book.title}" added to your My Library.`,
       plan,
       expiresAt,
+      paidAmount: amountInInr,
+      discountPct: pricing.discountPct,
     });
   } catch (error) {
     console.error("Book verify error:", error);

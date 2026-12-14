@@ -1,4 +1,5 @@
 import "dotenv/config";
+import http from "http";
 import express from "express";
 import cors from "cors";
 import helmet from "helmet";
@@ -11,6 +12,7 @@ import routes from "./routes/index.js";
 import { verifyMailer } from "./utils/mailer.js";
 import { notFound, errorHandler } from "./middleware/errorHandler.js";
 import { apiLimiter } from "./middleware/rateLimiter.js";
+import { initChatSocket } from "./sockets/chatSocket.js";
 
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) {
   console.error("JWT_SECRET missing or too short (use at least 32 characters)");
@@ -32,8 +34,6 @@ app.use(
   })
 );
 
-
-// Deploy-ready CORS: localhost aur live client domain dono allow karega
 // Deploy-ready CORS: localhost (5174, 5173) aur live client domain allow karega
 const allowedOrigins = [
   "http://localhost:5174",
@@ -80,4 +80,6 @@ app.use(notFound);
 app.use(errorHandler);
 
 const PORT = process.env.PORT || 5000;
-app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
+const httpServer = http.createServer(app);
+initChatSocket(httpServer, allowedOrigins);
+httpServer.listen(PORT, () => console.log(`Server running on port ${PORT}`));

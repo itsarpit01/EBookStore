@@ -3,7 +3,11 @@ import api from "../api/axios";
 import Modal from "./Modal";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
-import { MEMBERSHIP_TIERS, getEffectiveTier } from "../utils/membershipConfig";
+import {
+  MEMBERSHIP_TIERS,
+  calculateProratedUpgrade,
+  getEffectiveTier,
+} from "../utils/membershipConfig";
 import { formatDate } from "../utils/format";
 import { getErrorMessage } from "../utils/errors";
 
@@ -14,37 +18,17 @@ export default function MembershipModal({ onClose }) {
 
   const currentTier = getEffectiveTier(user);
 
-  /**
-   * Model B: Calculate Prorated Upgrade Details for Active Premium Users
-   */
   const getProratedUpgradeInfo = (targetTier) => {
     if (targetTier !== "ultimate" || currentTier.tier !== "premium") {
       return null;
     }
 
     const expiresAt = user?.membership?.expiresAt;
-    if (!expiresAt) return null;
+    if (!expiresAt || new Date(expiresAt).getTime() <= Date.now()) {
+      return null;
+    }
 
-    const expiryTime = new Date(expiresAt).getTime();
-    const now = Date.now();
-    if (expiryTime <= now) return null;
-
-    // Total validity of Premium plan = 180 days (6 months)
-    const totalDays = 6 * 30;
-    const remainingMs = expiryTime - now;
-    const remainingDays = Math.max(0, Math.ceil(remainingMs / (1000 * 60 * 60 * 24)));
-
-    // Ratio of unused time
-    const unusedRatio = Math.min(1, Math.max(0, remainingDays / totalDays));
-    const credit = Math.round(499 * unusedRatio);
-    const payableAmount = Math.max(1, 999 - credit);
-
-    return {
-      originalPrice: 999,
-      payableAmount,
-      credit,
-      remainingDays,
-    };
+    return calculateProratedUpgrade(user, targetTier);
   };
 
   const handleUpgrade = async (plan) => {
@@ -218,8 +202,8 @@ export default function MembershipModal({ onClose }) {
   };
 
   const getPlanSubtitle = (tier) => {
-    if (tier === "ultimate") return "For power readers with maximum store perks";
-    if (tier === "premium") return "For active readers with extra rental passes";
+    if (tier === "ultimate") return "35% storewide savings + 400 bonus credits";
+    if (tier === "premium") return "20% rental savings + 200 bonus credits";
     return "Basic pay-as-you-go store access";
   };
 
@@ -227,7 +211,7 @@ export default function MembershipModal({ onClose }) {
     <Modal title="Store Membership Passes" onClose={onClose} maxWidth="900px">
       <div style={{ textAlign: "center", marginBottom: 24 }}>
         <p style={{ margin: 0, color: "var(--text-secondary, #666)", fontSize: "0.95rem" }}>
-          Choose a pass to unlock store credits, rental discounts, and priority access.
+          Choose a pass to unlock bonus store credits and 20%–35% discounts across e-books.
         </p>
 
         {user?.membership?.expiresAt && currentTier.tier !== "free" && (

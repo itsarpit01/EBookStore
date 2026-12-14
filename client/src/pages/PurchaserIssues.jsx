@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../api/axios";
+import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import ConfirmModal from "../components/ConfirmModal";
 import RequestFormModal from "../components/RequestFormModal";
@@ -14,6 +15,7 @@ const TABS = [
 ];
 
 export default function PurchaserIssues() {
+  const { refreshUser } = useAuth();
   const toast = useToast();
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -75,10 +77,14 @@ export default function PurchaserIssues() {
     if (!returnTarget) return;
     setReturning(true);
     try {
-      await api.post(`/issues/${returnTarget._id}/return`);
+      const res = await api.post(`/issues/${returnTarget._id}/return`);
+      const creditsAwarded = res.data?.creditsAwarded || 0;
       toast.success(
-        `"${returnTarget.book?.title || "Book"}" returned early. 1 rental slot has been freed up in your plan.`
+        creditsAwarded > 0
+          ? `"${returnTarget.book?.title || "Book"}" returned early. +${creditsAwarded} Bonus Reading Credits added!`
+          : `"${returnTarget.book?.title || "Book"}" returned successfully.`
       );
+      await refreshUser();
       window.dispatchEvent(new Event("quota-updated"));
       setReturnTarget(null);
       load();
@@ -269,7 +275,7 @@ export default function PurchaserIssues() {
                             type="button"
                             className="btn btn-sm btn-soft"
                             onClick={() => setReturnTarget(i)}
-                            title="Return early to free up a rental slot in your plan"
+                            title="Return early to earn +5 Bonus Reading Credits"
                             style={{
                               fontSize: "0.78rem",
                               padding: "5px 12px",
@@ -293,7 +299,7 @@ export default function PurchaserIssues() {
       {returnTarget && (
         <ConfirmModal
           title="Return E-Book Early?"
-          message={`Are you sure you want to return "${returnTarget.book?.title || "this book"}" early? Your rental will end immediately, and 1 book slot will be restored in your reading plan.`}
+          message={`Are you sure you want to return "${returnTarget.book?.title || "this book"}" early? Your rental access will end immediately and +5 Bonus Reading Credits will be added if returned before expiry.`}
           confirmText="Yes, Return Early"
           cancelText="Keep Reading"
           danger={false}

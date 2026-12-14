@@ -5,6 +5,7 @@ import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import ConfirmModal from "./ConfirmModal";
 import MembershipModal from "./MembershipModal";
+import PurchaserChatWidget from "./PurchaserChatWidget";
 import ThemeToggle from "./ThemeToggle";
 import { getEffectiveTier } from "../utils/membershipConfig";
 import { BookIcon, DashboardIcon, IssueIcon, RequestIcon, LogoutIcon, MenuIcon, PlusIcon } from "./Icons";
@@ -102,13 +103,18 @@ export default function AppLayout() {
   const avatarSrc = user?.avatar ? (user.avatar.startsWith("http") ? user.avatar : `${SERVER_URL}${user.avatar}`) : null;
   const tier = getEffectiveTier(user);
 
-  // Live capacity & active rentals load (sirf readers ke liye)
+  // Live active books load (sirf readers ke liye)
   const fetchUserQuota = useCallback(async () => {
     if (user?.role !== "purchaser") return;
     try {
       const res = await api.get("/issues/my");
       const issues = Array.isArray(res.data) ? res.data : [];
-      const active = issues.filter((i) => i.status === "issued").length;
+      const now = new Date();
+      const active = issues.filter(
+        (i) =>
+          i.status === "issued" &&
+          (i.digitalPlan === "lifetime" || !i.dueDate || new Date(i.dueDate) > now)
+      ).length;
       setActiveRentalsCount(active);
     } catch {
       // ignore
@@ -145,13 +151,14 @@ export default function AppLayout() {
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, [dropdownOpen]);
 
-    const handleLogout = async () => {
+  const handleLogout = async () => {
     setConfirmLogout(false);
     setDropdownOpen(false);
     setOpen(false);
     toast.info("Logged out successfully");
     await logout(() => navigate("/", { replace: true }));
   };
+
   return (
     <div className="app">
       <div className={`overlay ${open ? "show" : ""}`} onClick={() => setOpen(false)} />
@@ -215,7 +222,7 @@ export default function AppLayout() {
           ))}
         </nav>
 
-        {/* ── User Card with Role & Limits ── */}
+        {/* ── User Card with Role & Store Pass Perks ── */}
         <div
           onClick={() => navigate(`/${user?.role}/profile`)}
           title="View Account Profile"
@@ -228,18 +235,20 @@ export default function AppLayout() {
             flexDirection: "column",
             gap: 8,
             cursor: "pointer",
-            transition: "all 0.2s ease",
             border: "1px solid var(--border)",
+            transition: "border-color 0.15s ease",
           }}
           onMouseEnter={(e) => (e.currentTarget.style.borderColor = "var(--primary)")}
           onMouseLeave={(e) => (e.currentTarget.style.borderColor = "var(--border)")}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <div className="avatar" style={{ width: 34, height: 34, fontSize: 13, flexShrink: 0 }}>
-              {user?.name?.[0]?.toUpperCase()}
-            </div>
+            {avatarSrc && !avatarBroken ? (
+              <img className="avatar" src={avatarSrc} alt="" onError={() => setAvatarBroken(true)} style={{ width: 34, height: 34, objectFit: "cover" }} />
+            ) : (
+              <span className="avatar" style={{ width: 34, height: 34, fontSize: "0.85rem" }}>{user?.name?.[0]?.toUpperCase()}</span>
+            )}
             <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: "0.84rem", fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", color: "var(--text)" }}>
+              <div style={{ fontWeight: 700, fontSize: "0.86rem", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {user?.name}
               </div>
               <div style={{ fontSize: "0.72rem", color: "var(--muted)", display: "flex", alignItems: "center", gap: 5, marginTop: 1 }}>
@@ -267,68 +276,39 @@ export default function AppLayout() {
                       {tier.badge} Plan
                     </span>
                     <span>•</span>
-                    <span>
-                      {tier.maxBooks === Infinity
-                        ? "Unlimited"
-                        : `${activeRentalsCount}/${tier.maxBooks} Rentals`}
-                    </span>
+                    <span>{tier.discountLabel}</span>
                   </>
                 )}
               </div>
             </div>
           </div>
 
-          {/* Capacity Progress Bar (Sirf Readers ke liye) */}
+          {/* Store Pass Summary (Sirf Readers ke liye) */}
           {user?.role === "purchaser" && (
-            <div style={{ marginTop: 2 }}>
-              <div
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                fontSize: "0.7rem",
+                color: "var(--muted)",
+                marginTop: 2,
+                paddingTop: 6,
+                borderTop: "1px dashed var(--border)",
+                fontWeight: 600,
+              }}
+            >
+              <span>
+                {activeRentalsCount} active {activeRentalsCount === 1 ? "book" : "books"}
+              </span>
+              <span
                 style={{
-                  height: 4,
-                  width: "100%",
-                  background: "var(--border)",
-                  borderRadius: 99,
-                  overflow: "hidden",
+                  color: tier.tier === "free" ? "var(--primary)" : "#10b981",
+                  fontWeight: 700,
                 }}
               >
-                <div
-                  style={{
-                    height: "100%",
-                    width:
-                      tier.maxBooks === Infinity
-                        ? "100%"
-                        : `${Math.min(100, Math.round((activeRentalsCount / tier.maxBooks) * 100))}%`,
-                    background:
-                      tier.tier === "ultimate"
-                        ? "linear-gradient(90deg, #f59e0b, #d97706)"
-                        : activeRentalsCount >= tier.maxBooks
-                        ? "var(--danger)"
-                        : "linear-gradient(90deg, var(--primary), #0d9488)",
-                    borderRadius: 99,
-                    transition: "width 0.3s ease",
-                  }}
-                />
-              </div>
-              <div
-                style={{
-                  display: "flex",
-                  justifyContent: "space-between",
-                  fontSize: "0.68rem",
-                  color: "var(--muted)",
-                  marginTop: 4,
-                  fontWeight: 600,
-                }}
-              >
-                <span>
-                  {tier.maxBooks === Infinity
-                    ? `${activeRentalsCount} active`
-                    : `${activeRentalsCount} active`}
-                </span>
-                <span>
-                  {tier.maxBooks === Infinity
-                    ? "No Limit"
-                    : `${Math.max(0, tier.maxBooks - activeRentalsCount)} slot(s) left`}
-                </span>
-              </div>
+                {tier.tier === "free" ? "Unlimited Access" : "Perks Active"}
+              </span>
             </div>
           )}
         </div>
@@ -658,6 +638,8 @@ export default function AppLayout() {
       {showMembershipModal && (
         <MembershipModal onClose={() => setShowMembershipModal(false)} />
       )}
+
+      {user?.role === "purchaser" && <PurchaserChatWidget />}
     </div>
   );
 }
