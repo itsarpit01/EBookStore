@@ -23,7 +23,7 @@ import {
   resetLimiter,
 } from "../middleware/rateLimiter.js";
 import User from "../models/User.js";
-import { sendWelcomeEmail } from "../utils/mailer.js"; // <-- Welcome Email Import
+import { sendWelcomeEmail } from "../utils/mailer.js";
 
 const router = express.Router();
 
@@ -39,8 +39,22 @@ const usedCodes = new Set();
 
 // Helper to safely get single clean client URL even if .env has comma-separated list
 const getClientUrl = () => {
-  const raw = process.env.CLIENT_URL || "http://localhost:5173";
-  return raw.split(",")[0].trim() || "http://localhost:5173";
+  const raw = process.env.CLIENT_URL || "http://localhost:5174";
+  return (raw.split(",")[0].trim().replace(/\/+$/, "")) || "http://localhost:5174";
+};
+
+// Dynamic OAuth redirect URI: explicit GOOGLE_CALLBACK_URL -> BACKEND_URL -> request host (e.g. localhost:5001)
+export const getGoogleRedirectUri = (req, env = process.env) => {
+  if (env.GOOGLE_CALLBACK_URL?.trim()) {
+    return env.GOOGLE_CALLBACK_URL.trim();
+  }
+  if (env.BACKEND_URL?.trim()) {
+    const base = env.BACKEND_URL.trim().replace(/\/+$/, "");
+    return `${base}/api/auth/google/callback`;
+  }
+  const host = req?.get?.("host") || `localhost:${env.PORT || 5001}`;
+  const protocol = req?.protocol || "http";
+  return `${protocol}://${host}/api/auth/google/callback`;
 };
 
 // ── 1. Google OAuth Initiate Route ──────────────────────────────────────────
@@ -49,7 +63,7 @@ router.get("/google", (req, res) => {
   res.setHeader("Cross-Origin-Opener-Policy", "unsafe-none");
 
   const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
-  const redirectUri = "http://localhost:5000/api/auth/google/callback";
+  const redirectUri = getGoogleRedirectUri(req);
 
   const authUrl = new URL("https://accounts.google.com/o/oauth2/v2/auth");
   authUrl.searchParams.set("client_id", clientId);
@@ -80,18 +94,16 @@ router.get("/google/callback", async (req, res) => {
 
   const codeStr = String(code).trim();
 
-  // 🛡️ DEDUP LOCK: Agar browser extension ne same code dobara hit kiya,
-  // 204 No Content bhej kar silently close karenge taaki Chrome me ERR_INVALID_REDIRECT na aaye.
+  // Dedup lock: ignore duplicate hits from browser prefetch/extensions
   if (usedCodes.has(codeStr)) {
-    console.log("⚠️ Duplicate code hit handled silently (204).");
     return res.status(204).end();
   }
   usedCodes.add(codeStr);
-  setTimeout(() => usedCodes.delete(codeStr), 60 * 1000); // 1 min memory cleanup
+  setTimeout(() => usedCodes.delete(codeStr), 60 * 1000);
 
   const clientId = (process.env.GOOGLE_CLIENT_ID || "").trim();
   const clientSecret = (process.env.GOOGLE_CLIENT_SECRET || "").trim();
-  const redirectUri = "http://localhost:5000/api/auth/google/callback";
+  const redirectUri = getGoogleRedirectUri(req);
 
   const bodyData = new URLSearchParams({
     code: codeStr,
@@ -114,11 +126,9 @@ router.get("/google/callback", async (req, res) => {
     const tokenData = await tokenRes.json();
 
     if (!tokenRes.ok) {
-      console.error("❌ TOKEN FAILED:", tokenData);
+      console.error("[Google OAuth] Token exchange failed:", tokenData);
       return res.redirect(`${clientUrl}/login?error=auth_failed`);
     }
-
-    console.log("🎉 SUCCESS! TOKEN RECEIVED for:", clientId.slice(-10));
 
     // Fetch user profile from Google
     const userRes = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
@@ -126,7 +136,6 @@ router.get("/google/callback", async (req, res) => {
     });
 
     const profile = await userRes.json();
-    console.log("Logged in profile:", profile.name, profile.email);
 
     const email = profile.email?.toLowerCase();
     const googleId = profile.sub;
@@ -137,12 +146,10 @@ router.get("/google/callback", async (req, res) => {
     if (!user) {
       user = await User.findOne({ email });
       if (user) {
-        // Purana user tha (email matched): Google ID & fresh Google photo update karo
         user.googleId = googleId;
         if (avatar) user.avatar = avatar;
         await user.save();
       } else {
-        // Naya fresh user create karo
         user = await User.create({
           name,
           email,
@@ -151,17 +158,13 @@ router.get("/google/callback", async (req, res) => {
           role: "purchaser",
         });
 
-        // ── ✉️ SEND WELCOME EMAIL FOR NEW GOOGLE REGISTRATION ──
         sendWelcomeEmail(user.email, user.name).catch((err) =>
           console.error("[Google OAuth] Welcome email error:", err.message)
         );
       }
-    } else {
-      // User pehle se Google ID se tha: agar avatar change hua ya purana broken tha to fresh avatar update karo
-      if (avatar && user.avatar !== avatar) {
-        user.avatar = avatar;
-        await user.save();
-      }
+    } else if (avatar && user.avatar !== avatar) {
+      user.avatar = avatar;
+      await user.save();
     }
 
     req.user = user;
