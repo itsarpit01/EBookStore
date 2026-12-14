@@ -64,7 +64,7 @@ export const buildFallbackReply = (message = "", context = {}) => {
   if (q.includes("extend") || q.includes("return") || q.includes("expire") || q.includes("early")) {
     return (
       "To manage active rentals in ReadHub:\n" +
-      "- Extend Rental: Open My Library (/purchaser/my-issues) and click Extend on any active rental (or use the link in your 2-day expiry reminder email). Newly purchased days stack onto your remaining rental time.\n" +
+      "- Extend Rental: Open My Library from the left sidebar and click Extend on any active rental (or use the link in your 2-day expiry reminder email). Newly purchased days stack onto your remaining rental time.\n" +
       "- Return Early (+5 Credits Cashback): Click Return Early in My Library before expiry to end access immediately and receive +5 Bonus Reading Credits."
     );
   }
@@ -90,9 +90,9 @@ export const buildFallbackReply = (message = "", context = {}) => {
     return (
       "If your payment was processed but the book did not unlock right away, please follow these steps:" +
       txSummary +
-      "\n1. Open Profile -> Transaction History and check whether the payment status is success, pending, or failed." +
-      "\n2. Open My Library -> Active Rentals & Purchases and refresh the page." +
-      "\n3. Check Orders & Receipts to see if the approved order receipt appears." +
+      "\n1. Click your top-right Profile icon -> Profile & Account -> Transaction History tab and check whether the payment status is success, pending, or failed." +
+      "\n2. Open My Library from the left sidebar -> Active Rentals & Purchases and refresh the page." +
+      "\n3. Open Orders & Receipts from the left sidebar to see if the approved order receipt appears." +
       "\n4. If the status is pending or failed even though money was debited, do not pay again right away. Razorpay automatically refunds failed or uncaptured amounts within 5-7 business days. Keep your Order ID from Transaction History for reference."
     );
   }
