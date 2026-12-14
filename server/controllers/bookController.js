@@ -26,6 +26,91 @@ const discardUpload = (req) => {
   if (req.file) fs.unlink(req.file.path, () => {});
 };
 
+// Pure read-access evaluator for books (used by controller routes & unit tests)
+export const evaluateBookReadAccess = ({ reqUser, book, userDoc, activeIssue, now = new Date() }) => {
+  const userId = String(reqUser?.id || reqUser?._id || "");
+  const isOwner = Boolean(book?.createdBy && String(book.createdBy) === userId);
+  const isLibrarian = reqUser?.role === "librarian";
+
+  if (isLibrarian || isOwner) {
+    return { allowed: true, reason: isLibrarian ? "admin" : "author", expired: false };
+  }
+
+  const isUnpublished = book?.status && book.status !== "published";
+  if (isUnpublished) {
+    return {
+      allowed: false,
+      status: 403,
+      expired: false,
+      accessRequired: false,
+      message: "This book is not published yet.",
+    };
+  }
+
+  if (reqUser?.role !== "purchaser") {
+    return {
+      allowed: false,
+      status: 403,
+      expired: false,
+      accessRequired: true,
+      message: "Only the book author, admin, or licensed readers can access chapter content.",
+    };
+  }
+
+  const bookIdStr = String(book?._id || "");
+  const shelfEntry = (userDoc?.digitalShelf || []).find(
+    (item) => item?.book && String(item.book) === bookIdStr
+  );
+
+  const isShelfLifetime = Boolean(
+    shelfEntry && (shelfEntry.plan === "lifetime" || !shelfEntry.expiresAt)
+  );
+  const isShelfActive = Boolean(
+    shelfEntry?.expiresAt && new Date(shelfEntry.expiresAt) > now
+  );
+  const isIssueActive = Boolean(
+    activeIssue &&
+      activeIssue.status === "issued" &&
+      (activeIssue.digitalPlan === "lifetime" ||
+        !activeIssue.dueDate ||
+        new Date(activeIssue.dueDate) > now)
+  );
+
+  if (isShelfLifetime || isShelfActive || isIssueActive) {
+    return { allowed: true, reason: "licensed", expired: false };
+  }
+
+  const hasExpired = Boolean(
+    (shelfEntry?.expiresAt && new Date(shelfEntry.expiresAt) <= now) ||
+      (activeIssue?.dueDate && new Date(activeIssue.dueDate) <= now)
+  );
+
+  return {
+    allowed: false,
+    status: 403,
+    expired: hasExpired,
+    accessRequired: true,
+    message: hasExpired
+      ? "Your rental for this e-book has expired. Please extend or rent again to continue reading."
+      : "Please rent or purchase this e-book to read its chapters.",
+  };
+};
+
+const checkBookReadAccessForRequest = async (reqUser, book) => {
+  const userId = String(reqUser?.id || reqUser?._id || "");
+  const isOwner = Boolean(book?.createdBy && String(book.createdBy) === userId);
+  if (reqUser?.role === "librarian" || isOwner || reqUser?.role !== "purchaser") {
+    return evaluateBookReadAccess({ reqUser, book });
+  }
+
+  const [userDoc, activeIssue] = await Promise.all([
+    User.findById(userId).select("digitalShelf readingProgress").lean(),
+    Issue.findOne({ book: book._id, member: userId, status: "issued" }).lean(),
+  ]);
+
+  return evaluateBookReadAccess({ reqUser, book, userDoc, activeIssue, now: new Date() });
+};
+
 // GET /api/books
 export const getBooks = async (req, res) => {
   const parsed = bookQuerySchema.safeParse(req.query);
@@ -73,8 +158,18 @@ export const getBooks = async (req, res) => {
   const filter = andConditions.length > 0 ? { $and: andConditions } : {};
   const sortBy = sort.startsWith("-") ? { [sort.slice(1)]: -1 } : { [sort]: 1 };
 
+  const booksQuery = Book.find(filter)
+    .sort(sortBy)
+    .skip((page - 1) * limit)
+    .limit(limit);
+
+  // Never leak full chapter HTML body in catalog listings for readers
+  if (req.user?.role !== "librarian") {
+    booksQuery.select("-chapters.content");
+  }
+
   const [books, total] = await Promise.all([
-    Book.find(filter).sort(sortBy).skip((page - 1) * limit).limit(limit),
+    booksQuery,
     Book.countDocuments(filter),
   ]);
 
@@ -97,25 +192,50 @@ export const getBookById = async (req, res) => {
     return res.status(403).json({ message: "This book is not published yet." });
   }
 
-  res.json(book);
+  const access = await checkBookReadAccessForRequest(req.user, book);
+  const bookObj = book.toObject();
+
+  if (!access.allowed) {
+    // Keep book metadata accessible for Rent/Buy modal while stripping paid chapter content
+    bookObj.chapters = (bookObj.chapters || []).map((ch, idx) => ({
+      _id: ch._id,
+      chapterNumber: ch.chapterNumber || idx + 1,
+      title: ch.title || `Chapter ${idx + 1}`,
+      pagesCount: ch.pagesCount || 1,
+    }));
+  }
+
+  bookObj.hasReadAccess = access.allowed;
+  res.json(bookObj);
 };
 
 // GET /api/books/:id/toc (Lightweight Table of Contents + User Reading Progress, no heavy chapter HTML)
 export const getBookToc = async (req, res) => {
   try {
     const book = await Book.findById(req.params.id).select(
-      "title author category coverImage status createdBy readerSettings updatedAt publishedAt createdAt chapters._id chapters.chapterNumber chapters.title chapters.pagesCount"
+      "title author category price rentalPlans coverImage status createdBy readerSettings updatedAt publishedAt createdAt chapters._id chapters.chapterNumber chapters.title chapters.pagesCount"
     );
     if (!book) return res.status(404).json({ message: "Book not found" });
 
-    const userId = String(req.user?.id || req.user?._id || "");
-    const isOwner = book.createdBy && String(book.createdBy) === userId;
-    const isUnpublished = book.status && book.status !== "published";
-
-    if (isUnpublished && req.user?.role !== "librarian" && !isOwner) {
-      return res.status(403).json({ message: "This book is not published yet." });
+    const access = await checkBookReadAccessForRequest(req.user, book);
+    if (!access.allowed) {
+      return res.status(access.status || 403).json({
+        message: access.message,
+        accessRequired: Boolean(access.accessRequired),
+        expired: Boolean(access.expired),
+        book: {
+          _id: book._id,
+          title: book.title,
+          author: book.author,
+          category: book.category,
+          coverImage: book.coverImage,
+          price: book.price,
+          rentalPlans: book.rentalPlans,
+        },
+      });
     }
 
+    const userId = String(req.user?.id || req.user?._id || "");
     const rawChapters = book.chapters || [];
     const tocChapters = rawChapters.map((ch, idx) => ({
       _id: ch._id,
@@ -178,12 +298,13 @@ export const getBookChapterContent = async (req, res) => {
     );
     if (!book) return res.status(404).json({ message: "Book not found" });
 
-    const userId = String(req.user?.id || req.user?._id || "");
-    const isOwner = book.createdBy && String(book.createdBy) === userId;
-    const isUnpublished = book.status && book.status !== "published";
-
-    if (isUnpublished && req.user?.role !== "librarian" && !isOwner) {
-      return res.status(403).json({ message: "This book is not published yet." });
+    const access = await checkBookReadAccessForRequest(req.user, book);
+    if (!access.allowed) {
+      return res.status(access.status || 403).json({
+        message: access.message,
+        accessRequired: Boolean(access.accessRequired),
+        expired: Boolean(access.expired),
+      });
     }
 
     const chapters = book.chapters || [];
@@ -225,8 +346,17 @@ export const saveReadingProgress = async (req, res) => {
     const bookId = req.params.id;
     const rawChapter = Number.parseInt(req.body?.chapterNumber, 10);
 
-    const book = await Book.findById(bookId).select("_id chapters.title");
+    const book = await Book.findById(bookId).select("_id status createdBy chapters.title");
     if (!book) return res.status(404).json({ message: "Book not found" });
+
+    const access = await checkBookReadAccessForRequest(req.user, book);
+    if (!access.allowed) {
+      return res.status(access.status || 403).json({
+        message: access.message,
+        accessRequired: Boolean(access.accessRequired),
+        expired: Boolean(access.expired),
+      });
+    }
 
     const totalChapters = Math.max(1, (book.chapters || []).length);
     const safeChapter = Number.isFinite(rawChapter)

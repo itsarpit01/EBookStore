@@ -3,6 +3,7 @@ import { useParams, useNavigate } from "react-router-dom";
 import api, { SERVER_URL } from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
+import RequestFormModal from "../components/RequestFormModal";
 import { getErrorMessage } from "../utils/errors";
 import { formatDateTime } from "../utils/format";
 
@@ -28,56 +29,73 @@ export default function BookReader() {
   const [loadingToc, setLoadingToc] = useState(true);
   const [loadingChapter, setLoadingChapter] = useState(false);
 
+  const [accessBlocked, setAccessBlocked] = useState(null);
+  const [showRentModal, setShowRentModal] = useState(false);
+
   const [activeChapter, setActiveChapter] = useState(null);
   const [page, setPage] = useState(1);
   const [fontScale, setFontScale] = useState(100); // Relative scale: 80% to 150%
   const [readerTheme, setReaderTheme] = useState("light");
   const loggedBookRef = useRef(null);
 
-  useEffect(() => {
-    const fetchToc = async () => {
-      setLoadingToc(true);
-      setViewMode("toc");
-      try {
-        const res = await api.get(`/books/${id}/toc`);
-        const bookData = res.data?.book || null;
-        setBook(bookData);
-        setTocChapters(res.data?.chapters || []);
-        setProgress(
-          res.data?.progress || {
-            hasProgress: false,
-            lastChapter: 1,
-            lastChapterTitle: "Chapter 1",
-            lastReadAt: null,
-          }
-        );
+  const fetchToc = useCallback(async () => {
+    setLoadingToc(true);
+    setViewMode("toc");
+    setAccessBlocked(null);
 
-        const rs = bookData?.readerSettings;
-        if (rs) {
-          const allowed = (rs.allowedThemes || []).filter((k) => VALID_THEMES.includes(k));
-          const def = VALID_THEMES.includes(rs.defaultTheme)
-            ? rs.defaultTheme
-            : allowed[0] || "light";
-          setReaderTheme(def);
-        } else {
-          setReaderTheme("light");
+    try {
+      const res = await api.get(`/books/${id}/toc`);
+      const bookData = res.data?.book || null;
+      setBook(bookData);
+      setTocChapters(res.data?.chapters || []);
+      setProgress(
+        res.data?.progress || {
+          hasProgress: false,
+          lastChapter: 1,
+          lastChapterTitle: "Chapter 1",
+          lastReadAt: null,
         }
+      );
 
-        const userId = String(user?.id || user?._id || "");
-        const isAuthor = bookData?.createdBy && String(bookData.createdBy) === userId;
-
-        if (user?.role === "purchaser" && !isAuthor && loggedBookRef.current !== id) {
-          loggedBookRef.current = id;
-          api.post(`/books/${id}/read-log`, { pagesRead: 1 }).catch(() => {});
-        }
-      } catch (err) {
-        toast.error(getErrorMessage(err));
-      } finally {
-        setLoadingToc(false);
+      const rs = bookData?.readerSettings;
+      if (rs) {
+        const allowed = (rs.allowedThemes || []).filter((k) => VALID_THEMES.includes(k));
+        const def = VALID_THEMES.includes(rs.defaultTheme)
+          ? rs.defaultTheme
+          : allowed[0] || "light";
+        setReaderTheme(def);
+      } else {
+        setReaderTheme("light");
       }
-    };
-    fetchToc();
+
+      const userId = String(user?.id || user?._id || "");
+      const isAuthor = bookData?.createdBy && String(bookData.createdBy) === userId;
+
+      if (user?.role === "purchaser" && !isAuthor && loggedBookRef.current !== id) {
+        loggedBookRef.current = id;
+        api.post(`/books/${id}/read-log`, { pagesRead: 1 }).catch(() => {});
+      }
+    } catch (err) {
+      if (err?.response?.status === 403) {
+        setAccessBlocked({
+          message:
+            err.response.data?.message ||
+            "Please rent or purchase this e-book to read its content.",
+          expired: Boolean(err.response.data?.expired),
+          accessRequired: Boolean(err.response.data?.accessRequired),
+          bookInfo: err.response.data?.book || null,
+        });
+      } else {
+        toast.error(getErrorMessage(err));
+      }
+    } finally {
+      setLoadingToc(false);
+    }
   }, [id, toast, user?.role, user?.id, user?._id]);
+
+  useEffect(() => {
+    fetchToc();
+  }, [fetchToc]);
 
   const openChapter = useCallback(
     async (targetChapterNum) => {
@@ -107,12 +125,23 @@ export default function BookReader() {
           lastReadAt: new Date().toISOString(),
         });
       } catch (err) {
-        toast.error(getErrorMessage(err, "Failed to load chapter"));
+        if (err?.response?.status === 403) {
+          setAccessBlocked({
+            message:
+              err.response.data?.message ||
+              "Your access to this e-book has expired. Please rent or purchase to continue.",
+            expired: Boolean(err.response.data?.expired),
+            accessRequired: true,
+            bookInfo: book || null,
+          });
+        } else {
+          toast.error(getErrorMessage(err, "Failed to load chapter"));
+        }
       } finally {
         setLoadingChapter(false);
       }
     },
-    [id, tocChapters, toast]
+    [id, tocChapters, toast, book]
   );
 
   const themes = useMemo(() => {
@@ -147,6 +176,140 @@ export default function BookReader() {
     return (
       <div style={{ padding: 40, textAlign: "center", color: "var(--muted)" }}>
         Loading table of contents...
+      </div>
+    );
+  }
+
+  // Clean Gate Screen when user hasn't rented/bought or rental has expired
+  if (accessBlocked) {
+    const blockedBook = accessBlocked.bookInfo;
+    const isPurchaser = user?.role === "purchaser";
+
+    return (
+      <div
+        style={{
+          minHeight: "100vh",
+          background: "var(--bg)",
+          color: "var(--text)",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          padding: 24,
+        }}
+      >
+        <div
+          className="card"
+          style={{
+            maxWidth: 520,
+            width: "100%",
+            padding: "32px 28px",
+            textAlign: "center",
+            borderRadius: 16,
+            border: "1px solid var(--border)",
+            background: "var(--surface)",
+            boxShadow: "var(--shadow)",
+          }}
+        >
+          <div
+            style={{
+              width: 56,
+              height: 56,
+              margin: "0 auto 16px",
+              borderRadius: "50%",
+              background: accessBlocked.expired ? "var(--warning-bg)" : "var(--soft)",
+              color: accessBlocked.expired ? "var(--warning)" : "var(--primary)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+            }}
+          >
+            <svg
+              width="26"
+              height="26"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+          </div>
+
+          <h2 style={{ margin: "0 0 8px", fontSize: "1.4rem", fontWeight: 800 }}>
+            {accessBlocked.expired ? "Rental Expired" : "Rent or Buy to Read"}
+          </h2>
+
+          {blockedBook?.title && (
+            <div style={{ marginBottom: 12, fontSize: "0.95rem" }}>
+              <strong>{blockedBook.title}</strong>
+              {blockedBook.author && (
+                <span style={{ color: "var(--muted)" }}> by {blockedBook.author}</span>
+              )}
+            </div>
+          )}
+
+          <p
+            style={{
+              margin: "0 0 24px",
+              color: "var(--muted)",
+              fontSize: "0.92rem",
+              lineHeight: 1.55,
+            }}
+          >
+            {accessBlocked.message}
+          </p>
+
+          <div
+            style={{
+              display: "flex",
+              gap: 10,
+              justifyContent: "center",
+              flexWrap: "wrap",
+            }}
+          >
+            {isPurchaser && accessBlocked.accessRequired && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => setShowRentModal(true)}
+              >
+                {accessBlocked.expired ? "Rent Again / Buy Lifetime" : "Rent / Buy E-Book"}
+              </button>
+            )}
+
+            <button
+              type="button"
+              className="btn btn-soft"
+              onClick={() => navigate(isPurchaser ? "/purchaser/books" : -1)}
+            >
+              {isPurchaser ? "Explore Store" : "Go Back"}
+            </button>
+
+            {isPurchaser && (
+              <button
+                type="button"
+                className="btn btn-soft"
+                onClick={() => navigate("/purchaser/my-issues")}
+              >
+                ← Back to Library
+              </button>
+            )}
+          </div>
+        </div>
+
+        {showRentModal && (
+          <RequestFormModal
+            initial={{ bookId: id }}
+            onClose={() => setShowRentModal(false)}
+            onSaved={() => {
+              setShowRentModal(false);
+              fetchToc();
+            }}
+          />
+        )}
       </div>
     );
   }
