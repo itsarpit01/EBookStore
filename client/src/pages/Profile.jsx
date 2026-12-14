@@ -1,6 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
 import { useSearchParams } from "react-router-dom";
-import api from "../api/axios";
+import api, { SERVER_URL } from "../api/axios";
 import { useAuth } from "../context/AuthContext";
 import { useToast } from "../context/ToastContext";
 import PasswordInput from "../components/PasswordInput";
@@ -12,12 +12,6 @@ import { getErrorMessage, getFieldErrors } from "../utils/errors";
 import { formatDate } from "../utils/format";
 import { getEffectiveTier } from "../utils/membershipConfig";
 import { UserIcon } from "../components/Icons";
-
-const SERVER_URL =
-  import.meta.env.VITE_SERVER_URL ||
-  (import.meta.env.VITE_API_URL
-    ? import.meta.env.VITE_API_URL.replace(/\/api\/?$/, "")
-    : "http://localhost:5000");
 
 const emptyPw = { currentPassword: "", newPassword: "", confirmPassword: "" };
 

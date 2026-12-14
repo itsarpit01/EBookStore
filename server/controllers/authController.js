@@ -36,6 +36,18 @@ const cookieOptions = {
   maxAge: 7 * 24 * 60 * 60 * 1000, // 7 din, JWT jitna
 };
 
+export const resolvePostLoginRedirect = (role, rawClientUrl = process.env.CLIENT_URL) => {
+  const clientUrl =
+    (rawClientUrl || "http://localhost:5174")
+      .split(",")[0]
+      .trim()
+      .replace(/\/+$/, "") || "http://localhost:5174";
+
+  if (role === "librarian") return `${clientUrl}/librarian`;
+  if (role === "editor") return `${clientUrl}/editor`;
+  return `${clientUrl}/purchaser`;
+};
+
 // POST /api/auth/register
 export const register = async (req, res) => {
   try {
@@ -217,7 +229,11 @@ export const resetPassword = async (req, res) => {
 
 // GET /api/auth/google/callback
 export const googleCallback = (req, res) => {
-  const clientUrl = process.env.CLIENT_URL || "http://localhost:5173";
+  const clientUrl =
+    (process.env.CLIENT_URL || "http://localhost:5174")
+      .split(",")[0]
+      .trim()
+      .replace(/\/+$/, "") || "http://localhost:5174";
 
   try {
     if (!req.user) {
@@ -227,10 +243,7 @@ export const googleCallback = (req, res) => {
     const token = generateToken(req.user);
     res.cookie("token", token, cookieOptions);
 
-    const targetUrl =
-      req.user.role === "librarian"
-        ? `${clientUrl}/librarian`
-        : `${clientUrl}/purchaser`;
+    const targetUrl = resolvePostLoginRedirect(req.user.role, clientUrl);
 
     res.setHeader("Content-Type", "text/html");
     return res.send(`
